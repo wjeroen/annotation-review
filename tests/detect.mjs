@@ -512,7 +512,8 @@ check("the newest annotation goes first, not the newest save", names(orderNotes(
 const newReply = entry("new reply", "2026-11-20T10:00:00Z", "a {--[Claude:2026-11-20T09:00:00Z]@@x--}^[[Claude] why]^[[Jeroen:2026-12-05T12:00:00Z] agreed]");
 check("a new comment on an old annotation counts as new", names(orderNotes([annotatedLater, newReply], "recent")), ["new reply", "annotated later"]);
 const untimed = entry("untimed", "2026-12-04T08:00:00Z", "a ==bare== b");
-check("a note with no times falls back on its save time", names(orderNotes([savedLater, untimed, annotatedLater], "recent")), ["untimed", "annotated later", "saved later"]);
+const untimedOld = entry("untimed old", "2026-11-01T08:00:00Z", "a {--x--} b");
+check("notes with no times go below every note with one, by save time", names(orderNotes([untimedOld, savedLater, untimed, annotatedLater], "recent")), ["annotated later", "saved later", "untimed", "untimed old"]);
 const filtered = entry("filtered", "2026-12-06T01:59:00Z", "a ==span==^[[Claude:2026-11-26T18:16:00Z] old comment] b %%++[Claude:2026-12-05T12:00:00Z]@@ hidden by a filter++%%");
 filtered.visible = filtered.visible.filter(a => a.type === "comment");
 check("only the annotations the filters show count", names(orderNotes([filtered, annotatedLater], "recent")), ["annotated later", "filtered"]);

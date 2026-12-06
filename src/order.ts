@@ -22,12 +22,19 @@ export function newestTime(annotations: Annotation[]): number | undefined {
  * The list of notes, by the newest annotation or by the most annotations, a
  * tie going to the newest annotation. Both read only the cards the filters
  * show. A note's save time says little about its annotations, since scripts,
- * other plugins and sync save notes nobody has opened in weeks, so it only
- * stands in for a note where none of those cards carries a time.
+ * other plugins and sync save notes without changing their annotations, so a note where
+ * none of those cards carries a time comes after every note where one does.
+ * Only among those does the save time decide. Bare selections never carry a
+ * time, so a note holding only those is always among them.
  */
 export function orderNotes(entries: NoteEntry[], sort: NotesSort): NoteEntry[] {
-	const newest = new Map(entries.map(e => [e, newestTime(e.visible) ?? Math.floor(e.note.mtime / 1000)]));
-	const byNewest = (a: NoteEntry, b: NoteEntry) => newest.get(b)! - newest.get(a)!;
+	const newest = new Map(entries.map(e => [e, newestTime(e.visible)]));
+	const byNewest = (a: NoteEntry, b: NoteEntry) => {
+		const ta = newest.get(a), tb = newest.get(b);
+		if (ta !== undefined && tb !== undefined) return tb - ta;
+		if (ta !== undefined || tb !== undefined) return ta !== undefined ? -1 : 1;
+		return b.note.mtime - a.note.mtime;
+	};
 	if (sort === "count") return [...entries].sort((a, b) => b.visible.length - a.visible.length || byNewest(a, b));
 	return [...entries].sort(byNewest);
 }
