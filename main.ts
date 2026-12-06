@@ -13,8 +13,8 @@ import { Stamp } from "./src/dates";
 import type { Extension } from "@codemirror/state";
 
 /** Sidebar state that stays on this device, see saveLocalState. */
-type LocalState = Pick<AnnotationReviewSettings, "repliesExpanded" | "admonitionsExpanded" | "notesSort" | "filters">;
-const LOCAL_KEYS: (keyof LocalState)[] = ["repliesExpanded", "admonitionsExpanded", "notesSort", "filters"];
+type LocalState = Pick<AnnotationReviewSettings, "repliesExpanded" | "admonitionsExpanded" | "notesSort" | "cardsSort" | "filters">;
+const LOCAL_KEYS: (keyof LocalState)[] = ["repliesExpanded", "admonitionsExpanded", "notesSort", "cardsSort", "filters"];
 const LOCAL_STATE_KEY = "annotation-review-state";
 
 /** How long to wait after the last keystroke before rescanning the note. */
@@ -159,6 +159,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 			if (local.repliesExpanded !== undefined) this.settings.repliesExpanded = local.repliesExpanded;
 			if (local.admonitionsExpanded !== undefined) this.settings.admonitionsExpanded = local.admonitionsExpanded;
 			if (local.notesSort !== undefined) this.settings.notesSort = local.notesSort;
+			if (local.cardsSort !== undefined) this.settings.cardsSort = local.cardsSort;
 			this.settings.filters = { ...this.settings.filters, ...(local.filters ?? {}) };
 		}
 		// The first 0.6.0 betas had one wrapper for three operations and one for
@@ -199,6 +200,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 			repliesExpanded: this.settings.repliesExpanded,
 			admonitionsExpanded: this.settings.admonitionsExpanded,
 			notesSort: this.settings.notesSort,
+			cardsSort: this.settings.cardsSort,
 			filters: this.settings.filters
 		};
 		this.app.saveLocalStorage?.(LOCAL_STATE_KEY, state);

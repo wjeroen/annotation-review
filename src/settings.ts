@@ -37,8 +37,9 @@ export interface AnnotationReviewSettings {
 	 */
 	repliesExpanded: boolean;
 	admonitionsExpanded: boolean;
-	/** The order of the list of notes, kept on this device like the expanded state. */
+	/** The order of the list of notes and of the cards, kept on this device like the expanded state. */
 	notesSort: NotesSort;
+	cardsSort: CardsSort;
 	/** The wrapper the commands write, per operation. For comments this is the comment on a selection. */
 	wrappers: Record<AnnotationType, Wrapper>;
 	/** A comment on a spot has two choices: Obsidian never opens a highlight that starts with >. */
@@ -96,6 +97,7 @@ export const DEFAULT_SETTINGS: AnnotationReviewSettings = {
 	repliesExpanded: false,
 	admonitionsExpanded: false,
 	notesSort: "count",
+	cardsSort: "note",
 	wrappers: { comment: "brace", delete: "brace", replace: "brace", insert: "brace" },
 	pointCommentWrapper: "brace",
 	fencedFallback: "brace",
@@ -122,6 +124,9 @@ export type GutterPosition = "margin" | "column";
 
 /** Most annotations first, or the newest annotation first. `recent` keeps its old name, so a choice already stored on a device still reads. */
 export type NotesSort = "count" | "recent";
+
+/** The cards in the order of the note, or the newest first. */
+export type CardsSort = "note" | "newest";
 
 const WRAPPER_LABELS: Record<Wrapper, string> = {
 	brace: "Braces",

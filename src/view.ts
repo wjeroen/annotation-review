@@ -1,12 +1,12 @@
 import { ItemView, Keymap, MarkdownRenderer, Menu, Platform, WorkspaceLeaf, setIcon, setTooltip } from "obsidian";
 import type AnnotationReviewPlugin from "../main";
 import { AdmonitionBlock, Annotation, AnnotationType, Authored, NoteAnnotations, TextSpan } from "./types";
-import { AnnotationFilters, NotesSort } from "./settings";
+import { AnnotationFilters } from "./settings";
 import { applyChipColor } from "./authors";
 import { noteOf } from "./actions";
 import { linkPieces } from "./links";
 import { dateTexts } from "./dates";
-import { orderNotes } from "./order";
+import { newestTime, orderCards, orderNotes } from "./order";
 
 /**
  * Sizes a textarea to its content, so it shows every line and grows as more
@@ -452,31 +452,40 @@ export class AnnotationReviewView extends ItemView {
 				menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
 			});
 
-			if (this.showNotes) {
-				// The order of the list of notes, in the place the expand toggle
-				// has on the cards. Kept on this device, like the filters.
-				const sortBtn = filterRow.createEl("button", { cls: "clickable-icon" });
-				setIcon(sortBtn, "arrow-up-down");
-				setTooltip(sortBtn, "Sort");
-				sortBtn.addEventListener("click", () => {
-					const menu = new Menu();
-					const choice = (title: string, value: NotesSort) =>
-						menu.addItem(item =>
-							item
-								.setTitle(title)
-								.setChecked(this.plugin.settings.notesSort === value)
-								.onClick(() => {
-									this.plugin.settings.notesSort = value;
-									this.plugin.saveLocalState();
-									this.render();
-								})
-						);
-					choice("Most annotations", "count");
-					choice("Newest annotations", "recent");
-					const rect = sortBtn.getBoundingClientRect();
-					menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
-				});
-			} else if (hasMoreReplies) {
+			// The order of the cards, or of the list of notes, in the same place
+			// in both. Kept on this device, like the filters. A new order starts
+			// at the top, where the newest now is.
+			const sortBtn = filterRow.createEl("button", { cls: "clickable-icon" });
+			setIcon(sortBtn, "arrow-up-down");
+			setTooltip(sortBtn, "Sort");
+			sortBtn.addEventListener("click", () => {
+				const menu = new Menu();
+				const settings = this.plugin.settings;
+				const choice = (title: string, checked: boolean, pick: () => void) =>
+					menu.addItem(item =>
+						item
+							.setTitle(title)
+							.setChecked(checked)
+							.onClick(() => {
+								if (checked) return;
+								pick();
+								this.plugin.saveLocalState();
+								this.scrollArea = null;
+								this.render();
+							})
+					);
+				if (this.showNotes) {
+					choice("Most annotations", settings.notesSort === "count", () => (settings.notesSort = "count"));
+					choice("Newest annotations", settings.notesSort === "recent", () => (settings.notesSort = "recent"));
+				} else {
+					choice("Order in the note", settings.cardsSort === "note", () => (settings.cardsSort = "note"));
+					choice("Newest first", settings.cardsSort === "newest", () => (settings.cardsSort = "newest"));
+				}
+				const rect = sortBtn.getBoundingClientRect();
+				menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
+			});
+
+			if (!this.showNotes && hasMoreReplies) {
 				// The first reply is always shown, so the toggle only matters
 				// once some annotation has more than one.
 				const expandBtn = filterRow.createEl("button", { cls: "clickable-icon" });
@@ -565,35 +574,19 @@ export class AnnotationReviewView extends ItemView {
 			return;
 		}
 
-		const sets = new Map<string, Annotation[]>();
-		for (const annotation of filtered) {
-			if (!annotation.link) continue;
-			const members = sets.get(annotation.link) ?? [];
-			members.push(annotation);
-			sets.set(annotation.link, members);
-		}
-
-		const drawn = new Set<string>();
-		for (const annotation of filtered) {
-			const members = annotation.link ? sets.get(annotation.link) : undefined;
-			// A link with nobody else on it is just an annotation.
-			if (!members || members.length < 2) {
-				this.renderAnnotationItem(list, annotation);
-				continue;
-			}
-			if (drawn.has(annotation.link as string)) continue;
-			drawn.add(annotation.link as string);
-			this.renderLinkedSet(list, members);
+		for (const group of orderCards(filtered, this.plugin.settings.cardsSort)) {
+			if (group.length === 1) this.renderAnnotationItem(list, group[0]);
+			else this.renderLinkedSet(list, group);
 		}
 	}
 
 	/**
 	 * Annotations that carry the same link are one decision, a move being a
 	 * deletion in one place and an insertion in another, so they are drawn
-	 * together where the first of them sits, however far apart they are in the
-	 * note. The header acts on all of them at once. Each keeps its own card,
-	 * its own line number and its own buttons, since a set can still be taken
-	 * apart on purpose.
+	 * together however far apart they are in the note, where the first of them
+	 * sits or, newest first, where the newest of them does. The header acts on
+	 * all of them at once. Each keeps its own card, its own line number and its
+	 * own buttons, since a set can still be taken apart on purpose.
 	 */
 	private renderLinkedSet(container: Element, members: Annotation[]) {
 		const box = container.createEl("div", { cls: "annotation-review-linked" });
@@ -1128,19 +1121,27 @@ export class AnnotationReviewView extends ItemView {
 			});
 			return;
 		}
-		for (const { note, visible } of shown) this.renderNoteCard(list, note, visible);
+		const byNewest = this.plugin.settings.notesSort === "recent";
+		for (const { note, visible } of shown) this.renderNoteCard(list, note, visible, byNewest);
 	}
 
 	/**
 	 * One note in the list: its name and folder, how many of each kind it
 	 * holds in the colors of the type badges, and who wrote them. Both rows
 	 * wrap when the sidebar is narrow. A bare selection is not known to be a
-	 * comment, so it is counted on its own, in grey.
+	 * comment, so it is counted on its own, in grey. Sorted by the newest
+	 * annotation, the note also says when that was, in the form of the dates
+	 * on the cards, so its place in the list explains itself.
 	 */
-	private renderNoteCard(container: Element, note: NoteAnnotations, visible: Annotation[]) {
+	private renderNoteCard(container: Element, note: NoteAnnotations, visible: Annotation[], byNewest: boolean) {
 		const card = container.createEl("div", { cls: "annotation-review-card annotation-review-file-card" });
 		card.createEl("div", { cls: "annotation-review-file-name", text: note.name });
 		if (note.folder) card.createEl("div", { cls: "annotation-review-file-folder", text: note.folder });
+		const newest = byNewest ? newestTime(visible) : undefined;
+		if (newest && this.plugin.settings.dateStyle !== "off") {
+			const line = card.createEl("div", { cls: "annotation-review-file-newest", text: "Newest: " });
+			this.renderDate(line, newest);
+		}
 
 		const counts = card.createEl("div", { cls: "annotation-review-file-row" });
 		const count = (n: number, label: string, type?: AnnotationType) => {

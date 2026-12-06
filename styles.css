@@ -520,8 +520,9 @@
 }
 
 /* The list of every annotated note in the vault. A card is the note's name,
-   its folder, then a row of counts and a row of authors, each wrapping onto
-   more lines when the sidebar is narrow. */
+   its folder, the date of its newest annotation when sorted by that, then a
+   row of counts and a row of authors, each wrapping onto more lines when the
+   sidebar is narrow. */
 
 .annotation-review-file-card {
 	border: 1px solid var(--background-modifier-border);
@@ -549,6 +550,18 @@
 	flex-wrap: wrap;
 	gap: 4px 6px;
 	margin-top: 6px;
+}
+
+/* Sorted by the newest annotation, when that was, in the look of a card's
+   date. The date inside keeps the line's size rather than shrinking twice. */
+.annotation-review-file-newest {
+	margin-top: 2px;
+	font-size: 0.85em;
+	color: var(--text-faint);
+}
+
+.annotation-review-file-newest .annotation-review-date {
+	font-size: inherit;
 }
 
 /* Admonition items: the header is a title bar attached directly to the top of
