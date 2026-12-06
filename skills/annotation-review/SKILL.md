@@ -230,7 +230,17 @@ An annotation inside any other fenced block, a python one for instance, is ignor
 
 ## Formatting remarks
 
-Whitespace inside the operator marks is kept exactly as written: `{++is ++}` inserts the word and the space after it, `{--is --}` deletes both. Take that into account so nothing is left with a dangling space, comma or connector, and flag it when it is.
+Whitespace inside the operator marks is kept exactly as written: `{++is ++}` inserts the word and the space after it, `{--is --}` deletes both. Make sure nothing is left with a dangling space, comma or connector, and flag it when it is. The same goes for line breaks. To add or remove a whole line, put one line break inside the marks. Otherwise an empty line stays behind. Open the marks at the end of the line above:
+
+```
+Previous line.%%--[Claude]@@
+Line to delete.--%%
+Next line.
+
+- First bullet%%++[Claude]@@
+- New bullet++%%
+- Next bullet
+```
 
 The author must end with `@@`. `{++[Claude] is ++}` without it inserts the literal text "[Claude] is ".
 
