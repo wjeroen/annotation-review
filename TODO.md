@@ -5,7 +5,6 @@
 ### Bug Fixes
 - [ ] Approve all on a linked set often needs several taps before it works, on the desktop and the phone (reported 2026-10-10, check whether 0.8.0-beta.5 fixed it, an error during an action now shows as a notice)
 - [ ] A line of equals signs under a title is read as bare highlights, and with no blank line after it the real highlight on the next line is lost (found 2026-10-11)
-
 ### Known gaps, accepted
 - [ ] A highlight form insert nested inside another one is not detected. Highlights cannot nest. Braces do, and percent marks chain by closing and reopening, so those are the forms to use
 - [ ] Anything in square brackets followed by a space at the start of a reply is read as the author, so `^[[1] see the appendix]` gets the author "1"
@@ -26,6 +25,7 @@ The checklist with fixtures lives in the vault's Annotation Review Test note rat
 - [ ] P2 **Document-end footnotes as annotations**, the `[^1]` in the text with `[^1]: content` at the bottom, which the upstream highlights plugin also accepts. Worth doing, but note it is the first annotation type whose text lives somewhere else in the file, so approve and dismiss have to edit two places at once and the definition has to be removed without disturbing the numbering of the others. Expect this to be the most invasive of the four.
 
 ## Completed Recently
+- [x] The list of notes sorts by newest annotations, the newest time on its cards or their comments, instead of when the file was last saved, which put notes untouched for weeks on top after an unrelated save (2026-12-06)
 - [x] Reading view and admonition blocks style a brace annotation that runs over several list items, and inside an admonition over several paragraphs too (2026-11-14)
 - [x] With the Admonitions tab open, clicking an admonition in the note or putting the caret in it marks its card and scrolls to it (2026-11-14)
 - [x] Reading view and admonition blocks style a brace deletion, insertion or comment whose text holds a link or other formatting, instead of showing its raw syntax (2026-11-14)

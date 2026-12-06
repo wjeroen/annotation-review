@@ -120,7 +120,7 @@ export const DEFAULT_SETTINGS: AnnotationReviewSettings = {
 
 export type GutterPosition = "margin" | "column";
 
-/** Most annotations first, or most recently saved first. */
+/** Most annotations first, or the newest annotation first. `recent` keeps its old name, so a choice already stored on a device still reads. */
 export type NotesSort = "count" | "recent";
 
 const WRAPPER_LABELS: Record<Wrapper, string> = {

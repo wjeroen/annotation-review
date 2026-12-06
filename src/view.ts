@@ -6,6 +6,7 @@ import { applyChipColor } from "./authors";
 import { noteOf } from "./actions";
 import { linkPieces } from "./links";
 import { dateTexts } from "./dates";
+import { orderNotes } from "./order";
 
 /**
  * Sizes a textarea to its content, so it shows every line and grows as more
@@ -471,7 +472,7 @@ export class AnnotationReviewView extends ItemView {
 								})
 						);
 					choice("Most annotations", "count");
-					choice("Recently changed", "recent");
+					choice("Newest annotations", "recent");
 					const rect = sortBtn.getBoundingClientRect();
 					menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
 				});
@@ -1112,13 +1113,14 @@ export class AnnotationReviewView extends ItemView {
 			return;
 		}
 		const filters = this.plugin.settings.filters;
-		const shown = this.notes
-			.map(note => ({ note, visible: visibleAnnotations(note.annotations, filters, this.selectedAuthor) }))
-			.filter(entry => entry.visible.length > 0);
-		// The count is the cards a note opens to, the same numbers as its
-		// badges. The vault scan returns the newest first and the sort keeps
-		// that order between notes with as many, so a tie goes to the newest.
-		if (this.plugin.settings.notesSort === "count") shown.sort((a, b) => b.visible.length - a.visible.length);
+		// The count and the times are read from the cards a note opens to, the
+		// same ones its badges count.
+		const shown = orderNotes(
+			this.notes
+				.map(note => ({ note, visible: visibleAnnotations(note.annotations, filters, this.selectedAuthor) }))
+				.filter(entry => entry.visible.length > 0),
+			this.plugin.settings.notesSort
+		);
 		if (shown.length === 0) {
 			list.createEl("div", {
 				cls: "annotation-review-empty",

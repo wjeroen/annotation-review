@@ -121,7 +121,7 @@ export interface NoteAnnotations {
 	name: string;
 	/** The folder it sits in, empty at the root of the vault. */
 	folder: string;
-	/** When the file was last saved, for putting the latest work first. */
+	/** When the file was last saved, in milliseconds. Stands in for the newest annotation when none of its annotations carries a time. */
 	mtime: number;
 	annotations: Annotation[];
 }

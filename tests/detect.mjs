@@ -9,6 +9,7 @@ const built = await esbuild.build({
 			export { composeComment, composeDelete, composeReplace, composeInsert, composePointComment, openReply, replyEntry } from "./src/compose";
 			export { linkPieces } from "./src/links";
 			export { compactDate, fullDate, parseTime, formatTime } from "./src/dates";
+			export { orderNotes } from "./src/order";
 		`,
 		resolveDir: ".",
 		loader: "ts"
@@ -47,7 +48,8 @@ const {
 	compactDate,
 	fullDate,
 	parseTime,
-	formatTime
+	formatTime,
+	orderNotes
 } = mod.exports;
 
 let pass = 0, fail = 0;
@@ -493,6 +495,29 @@ check("dismissing a set", computeLinkedMutation(RENAME, both, "dismiss").newCont
 check("with one member gone nothing changes", computeLinkedMutation(afterSecond, both, "approve").ok, false);
 check("the order the members come in does not matter", computeLinkedMutation(MOVE, all(MOVE).reverse(), "approve").newContent, "and later gone here.");
 check("members inside each other are refused", (d => computeLinkedMutation(d, all(d), "approve").ok)("{++[:L1]@@a {--[:L1]@@b--} c++}"), false);
+
+console.log("\n=== The list of notes, newest annotations first ===");
+// Scripts, other plugins and sync save notes nobody has opened in weeks, so a
+// note's save time says little about its annotations. A note saved on
+// 6 December whose only comment dates from 26 November sat above a note
+// annotated on 3 December.
+const entry = (name, savedOn, doc) => {
+	const annotations = all(doc);
+	return { note: { path: `${name}.md`, name, folder: "", mtime: Date.parse(savedOn), annotations }, visible: annotations };
+};
+const names = entries => entries.map(e => e.note.name);
+const savedLater = entry("saved later", "2026-12-06T01:59:00Z", "a ==span==^[[Claude:2026-11-26T18:16:00Z] old comment]");
+const annotatedLater = entry("annotated later", "2026-12-03T22:44:00Z", "a %%++[Claude:2026-12-03T16:02:49Z]@@ new++%% b");
+check("the newest annotation goes first, not the newest save", names(orderNotes([savedLater, annotatedLater], "recent")), ["annotated later", "saved later"]);
+const newReply = entry("new reply", "2026-11-20T10:00:00Z", "a {--[Claude:2026-11-20T09:00:00Z]@@x--}^[[Claude] why]^[[Jeroen:2026-12-05T12:00:00Z] agreed]");
+check("a new comment on an old annotation counts as new", names(orderNotes([annotatedLater, newReply], "recent")), ["new reply", "annotated later"]);
+const untimed = entry("untimed", "2026-12-04T08:00:00Z", "a ==bare== b");
+check("a note with no times falls back on its save time", names(orderNotes([savedLater, untimed, annotatedLater], "recent")), ["untimed", "annotated later", "saved later"]);
+const filtered = entry("filtered", "2026-12-06T01:59:00Z", "a ==span==^[[Claude:2026-11-26T18:16:00Z] old comment] b %%++[Claude:2026-12-05T12:00:00Z]@@ hidden by a filter++%%");
+filtered.visible = filtered.visible.filter(a => a.type === "comment");
+check("only the annotations the filters show count", names(orderNotes([filtered, annotatedLater], "recent")), ["annotated later", "filtered"]);
+check("most annotations first", names(orderNotes([savedLater, entry("two", "2026-11-01T00:00:00Z", "==a== and ==b==")], "count")), ["two", "saved later"]);
+check("a tie in the count goes to the newest annotation", names(orderNotes([savedLater, annotatedLater], "count")), ["annotated later", "saved later"]);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

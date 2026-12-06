@@ -556,12 +556,12 @@ export default class AnnotationReviewPlugin extends Plugin {
 	}
 
 	/**
-	 * Every note in the vault that holds an annotation, the most recently
-	 * saved first. Read on request rather than kept up to date, so it costs
-	 * nothing while nobody looks at it. A note open in an editor is read from
-	 * there, since its unsaved typing is not on disk yet. Parsing holds up
-	 * everything else while it runs, so the sidebar gets a moment to draw
-	 * between batches.
+	 * Every note in the vault that holds an annotation, in no particular order,
+	 * since the sidebar orders them by what its filters show. Read on request
+	 * rather than kept up to date, so it costs nothing while nobody looks at
+	 * it. A note open in an editor is read from there, since its unsaved
+	 * typing is not on disk yet. Parsing holds up everything else while it
+	 * runs, so the sidebar gets a moment to draw between batches.
 	 */
 	async scanVault(): Promise<NoteAnnotations[]> {
 		const open = new Map<string, Editor>();
@@ -582,7 +582,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 			});
 			await new Promise(resolve => window.setTimeout(resolve, 0));
 		}
-		return notes.sort((a, b) => b.mtime - a.mtime);
+		return notes;
 	}
 
 	/**
