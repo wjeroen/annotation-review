@@ -25,23 +25,24 @@ function fitToContent(field: HTMLTextAreaElement) {
 /** How long the list is held in place while the keyboard opens, in milliseconds. */
 const KEYBOARD_SETTLE_MS = 1500;
 
-/** Breathing room left under a field brought up from behind the keyboard. */
+/** Room left under a card brought up from behind the keyboard, the same as the space between two cards. */
 const KEYBOARD_GAP_PX = 8;
 
 /**
- * Keeps a field that has just taken focus clear of the on-screen keyboard.
- * A field near the end of the list is otherwise left behind the keyboard,
- * where it cannot be read or typed into.
+ * Keeps a field that has just taken focus clear of the on-screen keyboard,
+ * with the rest of its card. A field near the end of the list is otherwise
+ * left behind the keyboard, where it cannot be read or typed into.
  *
- * The list moves by the smallest amount that brings the field into view, so
- * a field already in the clear is left where it is and the card keeps the
- * text above it on screen. A field taller than what is left of the list is
- * shown from its top instead. The list is given room at its end only when it
- * cannot scroll far enough on its own, and only as much as is missing. The
- * move is a scrollTop of our own rather than scrollIntoView, which is free
- * to pick a target of its own and to scroll containers we do not own. It is
- * repeated while the keyboard slides open, since Obsidian resizes the app
- * around it and a scroll made during that is undone.
+ * The list moves by the smallest amount that brings the whole card into view,
+ * buttons included, so a card already in the clear is left where it is. A
+ * card taller than what is left of the list shows as much of its end as fits
+ * while the field stays in view, and a field taller than that is shown from
+ * its top. The list is given room at its end only when it cannot scroll far
+ * enough on its own, and only as much as is missing. The move is a scrollTop
+ * of our own rather than scrollIntoView, which is free to pick a target of
+ * its own and to scroll containers we do not own. It is repeated while the
+ * keyboard slides open, since Obsidian resizes the app around it and a
+ * scroll made during that is undone.
  */
 function keepAboveKeyboard(field: HTMLElement, scrollArea: HTMLElement | null) {
 	if (!Platform.isMobile || !scrollArea) return;
@@ -58,10 +59,16 @@ function keepAboveKeyboard(field: HTMLElement, scrollArea: HTMLElement | null) {
 		const screenBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
 		const keyboard = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--keyboard-height")) || 0;
 		const bottom = Math.min(area.bottom, screenBottom - keyboard);
-		const move =
-			box.height > bottom - area.top || box.top < area.top
-				? box.top - area.top
-				: Math.max(0, box.bottom + KEYBOARD_GAP_PX - bottom);
+		const room = bottom - area.top;
+		const card = field.closest(".annotation-review-card")?.getBoundingClientRect() ?? box;
+		let move: number;
+		if (card.height + KEYBOARD_GAP_PX <= room) {
+			move = card.top < area.top ? card.top - area.top : Math.max(0, card.bottom + KEYBOARD_GAP_PX - bottom);
+		} else if (box.height > room || box.top < area.top) {
+			move = box.top - area.top;
+		} else {
+			move = Math.max(0, Math.min(card.bottom + KEYBOARD_GAP_PX - bottom, box.top - area.top));
+		}
 		if (move === 0) return;
 		const canScroll = scrollArea.scrollHeight - scrollArea.clientHeight - scrollArea.scrollTop;
 		if (move > canScroll) scrollArea.style.paddingBottom = `${move - canScroll}px`;
