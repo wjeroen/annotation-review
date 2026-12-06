@@ -316,6 +316,24 @@ function getFenceRanges(content: string): FenceRange[] {
 	return ranges;
 }
 
+/**
+ * The underline of a heading written as a line of equals signs under its
+ * text. Markdown makes that line part of the heading, so Obsidian never reads
+ * its signs as highlight marks, and neither may the parser: they paired with
+ * each other or with the next real highlight, which then went missing.
+ */
+function headingUnderlines(content: string): ExcludedRange[] {
+	const ranges: ExcludedRange[] = [];
+	const underline = /^ {0,3}=+[ \t]*\r?$/gm;
+	let m: RegExpExecArray | null;
+	while ((m = underline.exec(content)) !== null) {
+		if (m.index === 0) continue;
+		const above = content.slice(content.lastIndexOf("\n", m.index - 2) + 1, m.index - 1);
+		if (above.trim() !== "") ranges.push({ start: m.index, end: m.index + m[0].length });
+	}
+	return ranges;
+}
+
 function collectRanges(content: string, pattern: RegExp): ExcludedRange[] {
 	const ranges: ExcludedRange[] = [];
 	const regex = new RegExp(pattern.source, "g");
@@ -802,7 +820,7 @@ export function detectAnnotations(content: string, filePath: string, options: De
 	// are stepped over like code. Whenever a pairing is rejected only the
 	// opening delimiter counts as consumed, so the closing one gets a fresh
 	// chance to pair with its real partner.
-	const highlightExcluded: ExcludedRange[] = [...wrapperExcluded, ...braceEqMarks];
+	const highlightExcluded: ExcludedRange[] = [...wrapperExcluded, ...braceEqMarks, ...headingUnderlines(content)];
 	let from = 0;
 	let h: WrappedMatch | null;
 	while ((h = findWrapped(content, from, "==", highlightExcluded)) !== null) {

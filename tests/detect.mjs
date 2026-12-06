@@ -524,6 +524,16 @@ check("a tie in the count goes to the newest annotation", names(orderNotes([save
 check("the newest time shown on a note keeps a date written alone as a date", newestTime(all("{++[Claude:2026-12-01T10:00:00Z]@@a++} {--[Claude:2026-12-05]@@b--}")), { time: Date.parse("2026-12-05T00:00:00Z") / 1000, dateOnly: true });
 check("and a note with no times has none", newestTime(all("==bare==")), undefined);
 
+console.log("\n=== A line of equals signs under a title is a heading ===");
+// Markdown reads a line of equals signs under a line of text as the underline
+// of a heading, so Obsidian never shows a highlight there. Its == marks pair
+// with each other or with the next real highlight, which then goes missing.
+for (const n of [3, 4, 5, 7, 8, 12]) {
+	const doc = `Title\n${"=".repeat(n)}\nA ==real highlight== here.`;
+	check(`with ${n} equals signs, only the real highlight is found`, all(doc).map(a => a.originalText), ["real highlight"]);
+}
+check("a comment on the line right under it keeps its reply", all("Title\n====\nA ==real highlight==^[[Claude] Why?] here.").map(a => [a.originalText, a.replies.map(r => r.text)]), [["real highlight", ["Why?"]]]);
+
 console.log("\n=== The cards of a note, newest first ===");
 const CARDS = "{++[Claude:2026-12-01T10:00:00Z]@@a++} {--[Claude:L1:2026-11-01T00:00:00Z]@@b--} {++[Claude:2026-12-05T00:00:00Z]@@c++} {++[Claude:L1:2026-11-02T00:00:00Z]@@b++} ==bare== {--d--}^[[Jeroen:2026-12-06T09:00:00Z] why]";
 const groupTexts = groups => groups.map(g => g.map(a => a.originalText || a.insertedText).join("+"));

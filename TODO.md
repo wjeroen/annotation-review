@@ -3,7 +3,7 @@
 ## Current Sprint
 
 ### Bug Fixes
-- [ ] A line of equals signs under a title is read as bare highlights, and with no blank line after it the real highlight on the next line is lost (found 2026-10-11, still so on 2026-12-06 with 3, 4, 7 or more signs, no test yet)
+
 ### Known gaps, accepted
 - [ ] A highlight form insert nested inside another one is not detected. Highlights cannot nest. Braces do, and percent marks chain by closing and reopening, so those are the forms to use
 - [ ] Anything in square brackets followed by a space at the start of a reply is read as the author, so `^[[1] see the appendix]` gets the author "1"
@@ -24,6 +24,7 @@ The checklist with fixtures lives in the vault's Annotation Review Test note rat
 - [ ] P2 **Document-end footnotes as annotations**, the `[^1]` in the text with `[^1]: content` at the bottom, which the upstream highlights plugin also accepts. Worth doing, but note it is the first annotation type whose text lives somewhere else in the file, so approve and dismiss have to edit two places at once and the definition has to be removed without disturbing the numbering of the others. Expect this to be the most invasive of the four.
 
 ## Completed Recently
+- [x] A line of equals signs under a line of text, the underline of a heading, is no longer read as highlight marks. It made fake bare cards and swallowed the real highlight on the next line, comment included (2026-12-06)
 - [x] Approve all on a linked set often needed several taps. Taken as fixed by 0.8.0-beta.5, which refuses a stale card with a notice and acts on a set as one edit (2026-12-06)
 - [x] On the phone, the whole card being edited moves up above the keyboard, buttons included, with a card gap under it, not only its edit box, and stays there while new lines are typed (2026-12-06)
 - [x] The Annotations tab has a sort button too: the order of the note or newest first, linked sets together, cards without a time last (2026-12-06)
