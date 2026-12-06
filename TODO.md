@@ -25,7 +25,7 @@ The checklist with fixtures lives in the vault's Annotation Review Test note rat
 - [ ] P2 **Document-end footnotes as annotations**, the `[^1]` in the text with `[^1]: content` at the bottom, which the upstream highlights plugin also accepts. Worth doing, but note it is the first annotation type whose text lives somewhere else in the file, so approve and dismiss have to edit two places at once and the definition has to be removed without disturbing the numbering of the others. Expect this to be the most invasive of the four.
 
 ## Completed Recently
-- [x] On the phone, the whole card being edited moves up above the keyboard, buttons included, with a card gap under it, not only its edit box (2026-12-06)
+- [x] On the phone, the whole card being edited moves up above the keyboard, buttons included, with a card gap under it, not only its edit box, and stays there while new lines are typed (2026-12-06)
 - [x] The Annotations tab has a sort button too: the order of the note or newest first, linked sets together, cards without a time last (2026-12-06)
 - [x] Sorted by newest annotations, each note in the list of notes shows the date of its newest annotation on a line starting with "Newest:" (2026-12-06)
 - [x] The list of notes sorts by newest annotations, the newest time on its cards or their comments, instead of when the file was last saved, which put notes untouched for weeks on top after an unrelated save. Notes without times come last (2026-12-06)

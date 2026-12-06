@@ -38,14 +38,17 @@ const KEYBOARD_GAP_PX = 8;
  * card taller than what is left of the list shows as much of its end as fits
  * while the field stays in view, and a field taller than that is shown from
  * its top. The list is given room at its end only when it cannot scroll far
- * enough on its own, and only as much as is missing. The move is a scrollTop
- * of our own rather than scrollIntoView, which is free to pick a target of
- * its own and to scroll containers we do not own. It is repeated while the
- * keyboard slides open, since Obsidian resizes the app around it and a
- * scroll made during that is undone.
+ * enough on its own, and only as much as is missing, on top of the padding
+ * the stylesheet gives it. The move is a scrollTop of our own rather than
+ * scrollIntoView, which is free to pick a target of its own and to scroll
+ * containers we do not own. It is repeated while the keyboard slides open,
+ * since Obsidian resizes the app around it and a scroll made during that is
+ * undone, and whenever the card changes size while the field has focus, as
+ * it does when a new line is typed.
  */
 function keepAboveKeyboard(field: HTMLElement, scrollArea: HTMLElement | null) {
 	if (!Platform.isMobile || !scrollArea) return;
+	const cardEl = field.closest<HTMLElement>(".annotation-review-card");
 	const lift = () => {
 		if (!field.isConnected || !scrollArea.isConnected) return stop();
 		// Measured without any room of ours, so it is never counted twice.
@@ -60,7 +63,7 @@ function keepAboveKeyboard(field: HTMLElement, scrollArea: HTMLElement | null) {
 		const keyboard = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--keyboard-height")) || 0;
 		const bottom = Math.min(area.bottom, screenBottom - keyboard);
 		const room = bottom - area.top;
-		const card = field.closest(".annotation-review-card")?.getBoundingClientRect() ?? box;
+		const card = cardEl?.getBoundingClientRect() ?? box;
 		let move: number;
 		if (card.height + KEYBOARD_GAP_PX <= room) {
 			move = card.top < area.top ? card.top - area.top : Math.max(0, card.bottom + KEYBOARD_GAP_PX - bottom);
@@ -71,14 +74,21 @@ function keepAboveKeyboard(field: HTMLElement, scrollArea: HTMLElement | null) {
 		}
 		if (move === 0) return;
 		const canScroll = scrollArea.scrollHeight - scrollArea.clientHeight - scrollArea.scrollTop;
-		if (move > canScroll) scrollArea.style.paddingBottom = `${move - canScroll}px`;
+		// The inline padding replaces the stylesheet's, which canScroll already
+		// counted, so it holds both. Setting only what is missing stopped the
+		// list that much short, under the gap below the card.
+		const ownPadding = parseFloat(getComputedStyle(scrollArea).paddingBottom) || 0;
+		if (move > canScroll) scrollArea.style.paddingBottom = `${ownPadding + move - canScroll}px`;
 		scrollArea.scrollTop += move;
 	};
 	const ticking = window.setInterval(lift, 100);
 	const settled = window.setTimeout(() => window.clearInterval(ticking), KEYBOARD_SETTLE_MS);
+	const resized = new ResizeObserver(() => lift());
+	if (cardEl) resized.observe(cardEl);
 	const stop = () => {
 		window.clearInterval(ticking);
 		window.clearTimeout(settled);
+		resized.disconnect();
 		field.removeEventListener("blur", onBlur);
 		scrollArea.style.removeProperty("padding-bottom");
 	};
