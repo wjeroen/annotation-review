@@ -317,10 +317,8 @@ function getFenceRanges(content: string): FenceRange[] {
 }
 
 /**
- * The underline of a heading written as a line of equals signs under its
- * text. Markdown makes that line part of the heading, so Obsidian never reads
- * its signs as highlight marks, and neither may the parser: they paired with
- * each other or with the next real highlight, which then went missing.
+ * A line of equals signs under a line of text: the underline of a heading.
+ * Its signs are never highlight marks.
  */
 function headingUnderlines(content: string): ExcludedRange[] {
 	const ranges: ExcludedRange[] = [];

@@ -121,7 +121,7 @@ export interface NoteAnnotations {
 	name: string;
 	/** The folder it sits in, empty at the root of the vault. */
 	folder: string;
-	/** When the file was last saved, in milliseconds. Orders only the notes whose annotations carry no time. */
+	/** When the file was last saved, in milliseconds. Orders only the notes without a time. */
 	mtime: number;
 	annotations: Annotation[];
 }

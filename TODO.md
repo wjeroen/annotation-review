@@ -24,12 +24,12 @@ The checklist with fixtures lives in the vault's Annotation Review Test note rat
 - [ ] P2 **Document-end footnotes as annotations**, the `[^1]` in the text with `[^1]: content` at the bottom, which the upstream highlights plugin also accepts. Worth doing, but note it is the first annotation type whose text lives somewhere else in the file, so approve and dismiss have to edit two places at once and the definition has to be removed without disturbing the numbering of the others. Expect this to be the most invasive of the four.
 
 ## Completed Recently
-- [x] A line of equals signs under a line of text, the underline of a heading, is no longer read as highlight marks. It made fake bare cards and swallowed the real highlight on the next line, comment included (2026-12-06)
-- [x] Approve all on a linked set often needed several taps. Taken as fixed by 0.8.0-beta.5, which refuses a stale card with a notice and acts on a set as one edit (2026-12-06)
-- [x] On the phone, the whole card being edited moves up above the keyboard, buttons included, with a card gap under it, not only its edit box, and stays there while new lines are typed (2026-12-06)
-- [x] The Annotations tab has a sort button too: the order of the note or newest first, linked sets together, cards without a time last (2026-12-06)
-- [x] Sorted by newest annotations, each note in the list of notes shows the date of its newest annotation on a line starting with "Newest:" (2026-12-06)
-- [x] The list of notes sorts by newest annotations, the newest time on its cards or their comments, instead of when the file was last saved, which put notes untouched for weeks on top after an unrelated save. Notes without times come last (2026-12-06)
+- [x] The equals line under a heading is no longer read as highlight marks (2026-12-06)
+- [x] Approve all on a linked set needed several taps. Taken as fixed by 0.8.0-beta.5 (2026-12-06)
+- [x] On the phone, the whole card you edit stays above the keyboard, with a gap (2026-12-06)
+- [x] The Annotations tab can sort newest first (2026-12-06)
+- [x] Sorted by newest, each note in the list shows a Newest: date (2026-12-06)
+- [x] The list of notes sorts by newest annotation, not by save time. Notes without a time come last (2026-12-06)
 - [x] Reading view and admonition blocks style a brace annotation that runs over several list items, and inside an admonition over several paragraphs too (2026-11-14)
 - [x] With the Admonitions tab open, clicking an admonition in the note or putting the caret in it marks its card and scrolls to it (2026-11-14)
 - [x] Reading view and admonition blocks style a brace deletion, insertion or comment whose text holds a link or other formatting, instead of showing its raw syntax (2026-11-14)

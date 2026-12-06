@@ -27,13 +27,10 @@ export function newestTime(annotations: Annotation[]): ReadTime | undefined {
 }
 
 /**
- * The list of notes, by the newest annotation or by the most annotations, a
- * tie going to the newest annotation. Both read only the cards the filters
- * show. A note's save time says little about its annotations, since scripts,
- * Obsidian and scripts save notes without changing their annotations, so a
- * note where none of those cards carries a time comes after every note where
- * one does. Only among those does the save time decide. Bare selections never
- * carry a time, so a note holding only those is always among them.
+ * The list of notes, by newest annotation or by most annotations, a tie going
+ * to the newest. Both read only the cards the filters show. A save time says
+ * little about annotations, so it only orders the notes without any time,
+ * which come last.
  */
 export function orderNotes(entries: NoteEntry[], sort: NotesSort): NoteEntry[] {
 	const newest = new Map(entries.map(e => [e, newestTime(e.visible)?.time]));
@@ -46,11 +43,9 @@ export function orderNotes(entries: NoteEntry[], sort: NotesSort): NoteEntry[] {
 }
 
 /**
- * The cards of one note, in groups: an annotation on its own, or every shown
- * member of a linked set, since a set is drawn together. In the order of the
- * note a set sits where its first member does. Newest first, a set goes by
- * its newest member, comments included, and cards with no time come after
- * every card with one, in the order of the note.
+ * The cards of one note, in groups: one annotation, or the shown members of a
+ * linked set. In note order a set sits at its first member. Newest first, it
+ * goes by its newest member, and cards without a time come last.
  */
 export function orderCards(annotations: Annotation[], sort: CardsSort): Annotation[][] {
 	const sets = new Map<string, Annotation[]>();

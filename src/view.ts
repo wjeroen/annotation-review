@@ -25,26 +25,20 @@ function fitToContent(field: HTMLTextAreaElement) {
 /** How long the list is held in place while the keyboard opens, in milliseconds. */
 const KEYBOARD_SETTLE_MS = 1500;
 
-/** Room left under a card brought up from behind the keyboard, the same as the space between two cards. */
+/** The gap under a card above the keyboard, the same as between two cards. */
 const KEYBOARD_GAP_PX = 8;
 
 /**
- * Keeps a field that has just taken focus clear of the on-screen keyboard,
- * with the rest of its card. A field near the end of the list is otherwise
- * left behind the keyboard, where it cannot be read or typed into.
+ * Keeps the card of a field that has just taken focus above the on-screen
+ * keyboard. Otherwise a card near the end of the list stays behind it.
  *
- * The list moves by the smallest amount that brings the whole card into view,
- * buttons included, so a card already in the clear is left where it is. A
- * card taller than what is left of the list shows as much of its end as fits
- * while the field stays in view, and a field taller than that is shown from
- * its top. The list is given room at its end only when it cannot scroll far
- * enough on its own, and only as much as is missing, on top of the padding
- * the stylesheet gives it. The move is a scrollTop of our own rather than
- * scrollIntoView, which is free to pick a target of its own and to scroll
- * containers we do not own. It is repeated while the keyboard slides open,
- * since Obsidian resizes the app around it and a scroll made during that is
- * undone, and whenever the card changes size while the field has focus, as
- * it does when a new line is typed.
+ * The list moves by the smallest amount that shows the whole card. A card
+ * taller than the room shows its end, with the field in view. A field taller
+ * than that shows from its top. The list gets extra room at its end only
+ * when it cannot scroll far enough. The move is our own scrollTop, since
+ * scrollIntoView picks its own target and may scroll containers we do not
+ * own. It repeats while the keyboard slides open, since Obsidian resizes the
+ * app around it, and whenever the card changes size, as with a new line.
  */
 function keepAboveKeyboard(field: HTMLElement, scrollArea: HTMLElement | null) {
 	if (!Platform.isMobile || !scrollArea) return;
@@ -74,9 +68,7 @@ function keepAboveKeyboard(field: HTMLElement, scrollArea: HTMLElement | null) {
 		}
 		if (move === 0) return;
 		const canScroll = scrollArea.scrollHeight - scrollArea.clientHeight - scrollArea.scrollTop;
-		// The inline padding replaces the stylesheet's, which canScroll already
-		// counted, so it holds both. Setting only what is missing stopped the
-		// list that much short, under the gap below the card.
+		// The inline padding replaces the stylesheet's, so it must include it.
 		const ownPadding = parseFloat(getComputedStyle(scrollArea).paddingBottom) || 0;
 		if (move > canScroll) scrollArea.style.paddingBottom = `${ownPadding + move - canScroll}px`;
 		scrollArea.scrollTop += move;
@@ -469,9 +461,8 @@ export class AnnotationReviewView extends ItemView {
 				menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
 			});
 
-			// The order of the cards, or of the list of notes, in the same place
-			// in both. Kept on this device, like the filters. A new order starts
-			// at the top, where the newest now is.
+			// The order of the cards or of the list of notes, kept on this
+			// device. A new order starts at the top.
 			const sortBtn = filterRow.createEl("button", { cls: "clickable-icon" });
 			setIcon(sortBtn, "arrow-up-down");
 			setTooltip(sortBtn, "Sort");
@@ -600,9 +591,8 @@ export class AnnotationReviewView extends ItemView {
 	/**
 	 * Annotations that carry the same link are one decision, a move being a
 	 * deletion in one place and an insertion in another, so they are drawn
-	 * together however far apart they are in the note, where the first of them
-	 * sits or, newest first, where the newest of them does. The header acts on
-	 * all of them at once. Each keeps its own card, its own line number and its
+	 * together however far apart they are in the note, at the first of them or,
+	 * newest first, at the newest. The header acts on all of them at once. Each keeps its own card, its own line number and its
 	 * own buttons, since a set can still be taken apart on purpose.
 	 */
 	private renderLinkedSet(container: Element, members: Annotation[]) {
@@ -1123,8 +1113,7 @@ export class AnnotationReviewView extends ItemView {
 			return;
 		}
 		const filters = this.plugin.settings.filters;
-		// The count and the times are read from the cards a note opens to, the
-		// same ones its badges count.
+		// Counts and times come from the cards a note opens to.
 		const shown = orderNotes(
 			this.notes
 				.map(note => ({ note, visible: visibleAnnotations(note.annotations, filters, this.selectedAuthor) }))
@@ -1146,9 +1135,8 @@ export class AnnotationReviewView extends ItemView {
 	 * One note in the list: its name and folder, how many of each kind it
 	 * holds in the colors of the type badges, and who wrote them. Both rows
 	 * wrap when the sidebar is narrow. A bare selection is not known to be a
-	 * comment, so it is counted on its own, in grey. Sorted by the newest
-	 * annotation, the note also says when that was, in the form of the dates
-	 * on the cards, so its place in the list explains itself.
+	 * comment, so it is counted on its own, in grey. Sorted by newest, the note
+	 * also shows that date, so its place in the list explains itself.
 	 */
 	private renderNoteCard(container: Element, note: NoteAnnotations, visible: Annotation[], byNewest: boolean) {
 		const card = container.createEl("div", { cls: "annotation-review-card annotation-review-file-card" });

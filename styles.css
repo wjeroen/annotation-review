@@ -552,8 +552,8 @@
 	margin-top: 6px;
 }
 
-/* Sorted by the newest annotation, when that was, in the look of a card's
-   date. The date inside keeps the line's size rather than shrinking twice. */
+/* The Newest: line, in the look of a card's date. The date inside keeps the
+   line's size, so it does not shrink twice. */
 .annotation-review-file-newest {
 	margin-top: 2px;
 	font-size: 0.85em;
