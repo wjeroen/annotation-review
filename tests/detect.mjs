@@ -4,7 +4,7 @@ import { builtinModules } from "node:module";
 const built = await esbuild.build({
 	stdin: {
 		contents: `
-			export { detectAnnotations, detectAdmonitionBlocks, getInsertContext } from "./src/detect";
+			export { detectAnnotations, detectAdmonitionBlocks, getInsertContext, crossesBlocks } from "./src/detect";
 			export { computeMutation, computeLinkedMutation, computeAddReply, computeAuthorEdit, computeSpanReplace, computeRemoval, noteOf } from "./src/actions";
 			export { composeComment, composeDelete, composeReplace, composeInsert, composePointComment, openReply, replyEntry } from "./src/compose";
 			export { linkPieces } from "./src/links";
@@ -30,6 +30,7 @@ const {
 	detectAnnotations,
 	detectAdmonitionBlocks,
 	getInsertContext,
+	crossesBlocks,
 	computeMutation,
 	computeLinkedMutation,
 	computeAddReply,
@@ -523,6 +524,19 @@ check("most annotations first", names(orderNotes([savedLater, entry("two", "2026
 check("a tie in the count goes to the newest annotation", names(orderNotes([savedLater, annotatedLater], "count")), ["annotated later", "saved later"]);
 check("the newest time shown on a note keeps a date written alone as a date", newestTime(all("{++[Claude:2026-12-01T10:00:00Z]@@a++} {--[Claude:2026-12-05]@@b--}")), { time: Date.parse("2026-12-05T00:00:00Z") / 1000, dateOnly: true });
 check("and a note with no times has none", newestTime(all("==bare==")), undefined);
+
+console.log("\n=== A selection over several lines gets braces, not a highlight ===");
+// Obsidian draws no highlight from one list item into the next, so its == marks showed as text.
+const ITEMS = "first item\n- [ ] second item";
+check("a comment over two list items", composeComment(ITEMS, "", "highlight", "footnote").text, "{==first item\n- [ ] second item==}^[]");
+check("a deletion", composeDelete(ITEMS, "", "highlight").text, "{--first item\n- [ ] second item--}");
+check("a replacement", composeReplace(ITEMS, "", "highlight").text, "{~~first item\n- [ ] second item~>~~}");
+check("an insertion", composeInsert(ITEMS, "", { kind: "plain" }, "highlight", "brace").text, "{++first item\n- [ ] second item++}");
+check("a comment on one line keeps its highlight", composeComment("one line", "", "highlight", "footnote").text, "==one line==^[]");
+check("percent marks may cross lines and stay", composeDelete(ITEMS, "", "percent").text, "%%--first item\n- [ ] second item--%%");
+check("the comment reads back as one span", (a => [a.type, a.wrapper, a.originalText])(one("{==first item\n- [ ] second item==}^[[J] Why?]")), ["comment", "brace", ITEMS]);
+check("a new list item, heading, quote or paragraph is another block", ["a\n- b", "a\n1. b", "a\n# b", "a\n> b", "a\n\nb"].map(crossesBlocks), [true, true, true, true, true]);
+check("a line break inside one paragraph is not", ["a\nb", "a\n  more"].map(crossesBlocks), [false, false]);
 
 console.log("\n=== A line of equals signs under a title is a heading ===");
 // Markdown reads a line of equals signs under a line of text as the underline

@@ -694,6 +694,12 @@
 	border-radius: 2px;
 }
 
+/* A {==span==} over several blocks, which Obsidian cannot highlight, in its highlight color. */
+.arv-hl {
+	background-color: var(--highlight-background, var(--text-highlight-bg));
+	color: var(--text-normal);
+}
+
 /* The author is a line under the text in their color, set inline per
    author, with the name in a tooltip. Both this and the rule above are
    important and equally specific, so this one wins by coming later, and an

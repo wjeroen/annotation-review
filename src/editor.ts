@@ -1,7 +1,7 @@
 import { EditorState, Extension, Range, StateField } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, GutterMarker, WidgetType, gutter } from "@codemirror/view";
 import { editorLivePreviewField } from "obsidian";
-import { detectAnnotations } from "./detect";
+import { crossesBlocks, detectAnnotations } from "./detect";
 import { Annotation, Authored, TextSpan } from "./types";
 import { AuthorColors, applyChipColor, authorColor, chipStyle } from "./authors";
 import { AuthorStyle } from "./settings";
@@ -148,6 +148,9 @@ function buildDecorations(state: EditorState, settings: EditorRenderSettings): D
 		// top came out green, and percent marks are already drawn in
 		// Obsidian's faint grey. Only the comment itself goes blue.
 		if (a.originalSpan && a.type !== "comment") add(a.originalSpan, mark("arv-del" + faint));
+		// Across blocks Obsidian draws no yellow for {==span==}, so it is drawn here.
+		const span = a.originalSpan;
+		if (span && a.type === "comment" && a.wrapper === "brace" && crossesBlocks(a.fullMatch.slice(span.start, span.end))) add(span, mark("arv-hl"));
 		if (a.bodySpan) add(a.bodySpan, mark("arv-ins" + faint));
 		if (a.replacementSpan) add(a.replacementSpan, mark("arv-ins" + faint));
 		// A comment on a spot inside percent marks is toned down like the

@@ -317,6 +317,14 @@ function getFenceRanges(content: string): FenceRange[] {
 }
 
 /**
+ * Whether text runs into another block: a new list item, heading or quote, or
+ * a new paragraph after a blank line. Obsidian draws no highlight across that.
+ */
+export function crossesBlocks(text: string): boolean {
+	return /\n[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]|#|>|\r?\n)/.test(text);
+}
+
+/**
  * A line of equals signs under a line of text: the underline of a heading.
  * Its signs are never highlight marks.
  */

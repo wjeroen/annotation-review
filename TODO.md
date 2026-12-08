@@ -24,6 +24,7 @@ The checklist with fixtures lives in the vault's Annotation Review Test note rat
 - [ ] P2 **Document-end footnotes as annotations**, the `[^1]` in the text with `[^1]: content` at the bottom, which the upstream highlights plugin also accepts. Worth doing, but note it is the first annotation type whose text lives somewhere else in the file, so approve and dismiss have to edit two places at once and the definition has to be removed without disturbing the numbering of the others. Expect this to be the most invasive of the four.
 
 ## Completed Recently
+- [x] A selection over several lines gets braces instead of a highlight, and a commented span over several blocks is drawn yellow (2026-12-08)
 - [x] The equals line under a heading is no longer read as highlight marks (2026-12-06)
 - [x] Approve all on a linked set needed several taps. Taken as fixed by 0.8.0-beta.5 (2026-12-06)
 - [x] On the phone, the whole card you edit stays above the keyboard, with a gap (2026-12-06)

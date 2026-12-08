@@ -163,15 +163,23 @@ function stripBraces(el: Element): boolean {
 const BRACE_OP = /\{(--|\+\+)((?:\{[^}]*\}|\[[^\]]+\])@@)?([\s\S]*?)\1\}/g;
 const BRACE_COMMENT = /\{>>([\s\S]*?)<<\}/g;
 
-/** The opening marks of a deletion, an insertion or a comment in braces. */
-const OPENER = /\{(--|\+\+|>>)/;
+/** The opening marks of a deletion, an insertion, a comment or a commented span in braces. */
+const OPENER = /\{(--|\+\+|>>|==)/;
 
-/** The closing marks for each opener, and the class its text gets. */
+/**
+ * The closing marks for each opener, and the class its text gets. A
+ * `{==span==}` inside one block is Obsidian's own <mark>. Only one that runs
+ * over several blocks arrives here, and gets the yellow Obsidian cannot draw.
+ */
 const SPLIT: Record<string, { close: string; cls: string }> = {
 	"{--": { close: "--}", cls: "arv-del" },
 	"{++": { close: "++}", cls: "arv-ins" },
-	"{>>": { close: "<<}", cls: "arv-comment" }
+	"{>>": { close: "<<}", cls: "arv-comment" },
+	"{==": { close: "==}", cls: "arv-hl" }
 };
+
+/** The author style for an opener: comments and commented spans take the comment style. */
+const styleFor = (opener: string) => (opener === "{>>" || opener === "{==" ? commentStyle : changeStyle);
 
 /**
  * One brace annotation that opens in `start` and closes in a later text node,
@@ -215,7 +223,7 @@ function joinSiblings(start: Text, open: RegExpExecArray): boolean {
 	if (!end) return false;
 
 	const isComment = open[0] === "{>>";
-	const style = isComment ? commentStyle : changeStyle;
+	const style = styleFor(open[0]);
 	const { author, rest } = splitAuthor(start.data.slice(open.index + 3), isComment);
 	const span = piece(cls, "", author, style);
 	if (rest) span.append(rest);
@@ -272,7 +280,7 @@ function colorAcross(start: Text, open: RegExpExecArray, root: HTMLElement) {
 	if (!end) return;
 
 	const isComment = open[0] === "{>>";
-	const style = isComment ? commentStyle : changeStyle;
+	const style = styleFor(open[0]);
 	const { author, rest } = splitAuthor(start.data.slice(open.index + 3), isComment);
 	const pieces: HTMLElement[] = [];
 	start.data = start.data.slice(0, open.index);

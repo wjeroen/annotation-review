@@ -28,6 +28,11 @@ function wrap(wrapper: Wrapper, inner: string): string {
 	return OPEN[wrapper] + inner + CLOSE[wrapper];
 }
 
+/** A highlight cannot run over several lines, so a selection over several lines gets braces instead. */
+function fitWrapper(wrapper: Wrapper, selected: string): Wrapper {
+	return wrapper === "highlight" && selected.includes("\n") ? "brace" : wrapper;
+}
+
 /**
  * The author and the time in the CriticMarkup plugin's metadata, in the same
  * notation as everywhere else: `{"author":"X","time":1794601440}@@` in Unix
@@ -94,20 +99,23 @@ export function openReply(author: string, channel: MetaChannel, stamp?: Stamp): 
  * mean nothing. With percent marks the span is hidden and the reply shows,
  * which is the accepted cost.
  */
-export function composeComment(selected: string, author: string, wrapper: Wrapper, channel: MetaChannel, stamp?: Stamp): Composed {
+export function composeComment(selected: string, author: string, chosen: Wrapper, channel: MetaChannel, stamp?: Stamp): Composed {
+	const wrapper = fitWrapper(chosen, selected);
 	const body = wrapper === "brace" ? `{==${selected}==}` : wrap(wrapper, selected);
 	const reply = openReply(author, channel, stamp);
 	return { text: body + reply.text, cursor: body.length + reply.cursor };
 }
 
 /** Caret at the end. */
-export function composeDelete(selected: string, author: string, wrapper: Wrapper, stamp?: Stamp): Composed {
+export function composeDelete(selected: string, author: string, chosen: Wrapper, stamp?: Stamp): Composed {
+	const wrapper = fitWrapper(chosen, selected);
 	const text = wrap(wrapper, `--${authorPrefix(author, wrapper, stamp)}${selected}--`);
 	return { text, cursor: text.length };
 }
 
 /** Caret after the arrow, ready for the replacement text. CriticMarkup's `~~old~>new~~` in every wrapper. */
-export function composeReplace(selected: string, author: string, wrapper: Wrapper, stamp?: Stamp): Composed {
+export function composeReplace(selected: string, author: string, chosen: Wrapper, stamp?: Stamp): Composed {
+	const wrapper = fitWrapper(chosen, selected);
 	const head = `${OPEN[wrapper]}~~${authorPrefix(author, wrapper, stamp)}${selected}~>`;
 	return { text: `${head}~~${CLOSE[wrapper]}`, cursor: head.length };
 }
@@ -128,7 +136,7 @@ export function composeInsert(selected: string, author: string, context: InsertC
 		head = `${context.marker}%%%%++${authorPrefix(author, "percent", stamp)}`;
 		tail = `++%%%%${context.marker}`;
 	} else {
-		const w = context.kind === "fenced" && wrapper === "percent" ? fallback : wrapper;
+		const w = fitWrapper(context.kind === "fenced" && wrapper === "percent" ? fallback : wrapper, selected);
 		head = `${OPEN[w]}++${authorPrefix(author, w, stamp)}`;
 		tail = `++${CLOSE[w]}`;
 	}
