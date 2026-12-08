@@ -5,6 +5,7 @@
 ### Bug Fixes
 
 ### Known gaps, accepted
+- [ ] A hand-typed highlight over several list items shows its marks as text, since Obsidian cannot draw it. The commands write braces there instead
 - [ ] A highlight form insert nested inside another one is not detected. Highlights cannot nest. Braces do, and percent marks chain by closing and reopening, so those are the forms to use
 - [ ] Anything in square brackets followed by a space at the start of a reply is read as the author, so `^[[1] see the appendix]` gets the author "1"
 
