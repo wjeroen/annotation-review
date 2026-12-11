@@ -114,7 +114,7 @@ export interface Annotation extends Authored {
 	nextChannel: MetaChannel;
 }
 
-/** A note and what was found in it, for the list of every annotated note in the vault. */
+/** A note and what was found in it, for the lists of notes in the vault. */
 export interface NoteAnnotations {
 	path: string;
 	/** The note's name without `.md`. */
@@ -124,18 +124,30 @@ export interface NoteAnnotations {
 	/** When the file was last saved, in milliseconds. Orders only the notes without a time. */
 	mtime: number;
 	annotations: Annotation[];
+	callouts: CalloutBlock[];
 }
 
-export interface AdmonitionBlock {
+/**
+ * A block on the Callouts tab: an Admonition code block, ```` ```ad-j ````, or
+ * an Obsidian callout, `> [!j]`. Both kinds share one list of types, so
+ * `ad-j` and `[!j]` are the same type, `j`.
+ */
+export interface CalloutBlock {
 	id: string;
 	filePath: string;
 	line: number;
 	matchStart: number;
 	matchEnd: number;
-	adType: string;
+	kind: CalloutKind;
+	/** The type in lowercase, without `ad-` or the brackets. */
+	calloutType: string;
+	/** The type as the note writes it, `ad-j` or `[!j]`. */
+	written: string;
 	preview: string;
 	raw: string;
 }
+
+export type CalloutKind = "admonition" | "callout";
 
 export interface ExcludedRange {
 	start: number;

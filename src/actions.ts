@@ -221,7 +221,7 @@ export function computeSpanReplace(
 }
 
 /**
- * Removes an admonition block. Like a card, it only acts on the block where
+ * Removes a callout or admonition block. Like a card, it only acts on the block where
  * it was found, so a block that went stale never removes an identical one
  * elsewhere in the note.
  */

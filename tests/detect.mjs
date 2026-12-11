@@ -4,12 +4,13 @@ import { builtinModules } from "node:module";
 const built = await esbuild.build({
 	stdin: {
 		contents: `
-			export { detectAnnotations, detectAdmonitionBlocks, getInsertContext, crossesBlocks } from "./src/detect";
+			export { detectAnnotations, detectCalloutBlocks, getInsertContext, crossesBlocks } from "./src/detect";
 			export { computeMutation, computeLinkedMutation, computeAddReply, computeAuthorEdit, computeSpanReplace, computeRemoval, noteOf } from "./src/actions";
 			export { composeComment, composeDelete, composeReplace, composeInsert, composePointComment, openReply, replyEntry } from "./src/compose";
 			export { linkPieces } from "./src/links";
 			export { compactDate, fullDate, parseTime, formatTime } from "./src/dates";
-			export { orderNotes, orderCards, newestTime } from "./src/order";
+			export { orderNotes, orderCards, newestTime, orderCalloutNotes } from "./src/order";
+			export { shortLabel, toggleChoice, choiceLabel } from "./src/choices";
 		`,
 		resolveDir: ".",
 		loader: "ts"
@@ -28,7 +29,7 @@ new Function("module", "exports", "require", built.outputFiles[0].text)(
 );
 const {
 	detectAnnotations,
-	detectAdmonitionBlocks,
+	detectCalloutBlocks,
 	getInsertContext,
 	crossesBlocks,
 	computeMutation,
@@ -52,7 +53,11 @@ const {
 	formatTime,
 	orderNotes,
 	orderCards,
-	newestTime
+	newestTime,
+	orderCalloutNotes,
+	shortLabel,
+	toggleChoice,
+	choiceLabel
 } = mod.exports;
 
 let pass = 0, fail = 0;
@@ -338,7 +343,7 @@ check("comments cannot be approved", computeMutation(`==T==^[note]`, one(`==T==^
 console.log("\n=== Code, links and stray delimiters ===");
 const fenced = "```python\n==--x--==^[[C]]\n```\n\n```ad-j\n==--[C]@@y--==\n{++z++}\n```";
 check("plain fence ignored, ad- fence scanned", all(fenced).map(a => a.originalText || a.insertedText), ["y", "z"]);
-check("admonition blocks listed", detectAdmonitionBlocks(fenced, "t.md").map(b => b.adType), ["ad-j"]);
+check("admonition blocks listed", detectCalloutBlocks(fenced, "t.md").map(b => b.calloutType), ["j"]);
 check("percent marks inside an admonition are ignored", all("```ad-j\n%%++x++%%\n```").length, 0);
 check("insideAdBlock is set", all(fenced).map(a => a.insideAdBlock), [true, true]);
 check("a backticked == does not desync what follows",
@@ -486,7 +491,7 @@ check("and one that moved, until the next scan", computeMutation("Typed. {--x--}
 check("a stale reply is not added to another annotation", computeAddReply(afterSecond, renameSecond, "J", "ok").ok, false);
 check("a stale edit is refused", computeSpanReplace(afterSecond, renameSecond, renameSecond.replacementSpan.start, renameSecond.replacementSpan.end, "text").ok, false);
 const blocks = "```ad-c\nSame.\n```\n\n```ad-c\nSame.\n```";
-const [, laterBlock] = detectAdmonitionBlocks(blocks, "t.md");
+const [, laterBlock] = detectCalloutBlocks(blocks, "t.md");
 const afterBlock = computeRemoval(blocks, laterBlock.matchStart, laterBlock.raw).newContent;
 check("a removed admonition block is not looked for elsewhere", computeRemoval(afterBlock, laterBlock.matchStart, laterBlock.raw).ok, false);
 
@@ -554,6 +559,45 @@ const groupTexts = groups => groups.map(g => g.map(a => a.originalText || a.inse
 check("in the order of the note, a set sits where its first member does", groupTexts(orderCards(all(CARDS), "note")), ["a", "b+b", "c", "bare", "d"]);
 check("newest first, a comment counts, a set goes by its newest member, no time last", groupTexts(orderCards(all(CARDS), "newest")), ["d", "c", "a", "b+b", "bare"]);
 check("a set with one member shown is an ordinary card", groupTexts(orderCards(all(CARDS).filter(a => a.type === "delete" && a.link), "newest")), ["b"]);
+
+console.log("\n=== Callouts and admonitions on one tab ===");
+const callouts = doc => detectCalloutBlocks(doc, "t.md").map(b => [b.kind, b.calloutType, b.written, b.raw]);
+check("a callout runs to its last quote line", callouts("Before.\n> [!J] Title\n> Body.\n\nAfter."), [["callout", "j", "[!J]", "> [!J] Title\n> Body."]]);
+check("a fold sign and metadata are not part of the type", callouts("> [!c|wide]- Folded\n> x").map(c => c[1]), ["c"]);
+check("ad-j and [!j] are one type, in note order",
+	detectCalloutBlocks("> [!j]\n> a\n\n```ad-j\nb\n```", "t.md").map(b => [b.kind, b.calloutType, b.line]), [["callout", "j", 1], ["admonition", "j", 4]]);
+check("two quotes with a blank line between are two callouts", callouts("> [!a]\n> x\n\n> [!b]\n> y").map(c => c[1]), ["a", "b"]);
+check("a [!type] on a later line of a quote is text", callouts("> Quote.\n> [!note]\n> x"), []);
+check("a nested callout is part of the outer one", callouts("> [!question] Q\n> > [!todo] T\n> > x\n> y").map(c => c[1]), ["question"]);
+check("a callout in a code block is not one", callouts("```\n> [!note]\n```\n\n~~~md\n> [!tip]\n~~~"), []);
+check("a callout inside an admonition is part of it", detectCalloutBlocks("```ad-c\n> [!note]\n> x\n```", "t.md").map(b => b.kind), ["admonition"]);
+check("an admonition inside a callout is part of it", detectCalloutBlocks("> [!j]\n> ```ad-c\n> x\n> ```", "t.md").map(b => b.kind), ["callout"]);
+check("an indented callout in a list", callouts("- Item\n\t> [!tip]\n\t> x").map(c => [c[1], c[3]]), [["tip", "\t> [!tip]\n\t> x"]]);
+check("a plain quote is not a callout", callouts("> Just a quote."), []);
+const calloutDoc = "Before.\n\n> [!j]\n> Body.\n\nAfter.";
+const [calloutBlock] = detectCalloutBlocks(calloutDoc, "t.md");
+check("deleting a callout tidies the blank lines", computeRemoval(calloutDoc, calloutBlock.matchStart, calloutBlock.raw).newContent, "Before.\n\nAfter.");
+
+console.log("\n=== Multi-select menus and their labels ===");
+check("a short name stays whole", shortLabel("Jeroen"), "Jeroen");
+check("a long name ends after the last whole word that fits", shortLabel("A rather long title for a callout type here"), "A rather long title for a…");
+check("a word that ends right at the limit stays", shortLabel("abcde fghij", 11), "abcde fghij");
+check("a first word over the limit is cut inside", shortLabel("x".repeat(50)), `${"x".repeat(30)}…`);
+check("a tick while on All chooses only that", toggleChoice([], "Claude"), ["Claude"]);
+check("a second tick adds", toggleChoice(["Claude"], "Jeroen"), ["Claude", "Jeroen"]);
+check("taking away the last goes back to All", toggleChoice(["Claude"], "Claude"), []);
+check("All clears the rest", toggleChoice(["Claude", "Jeroen"], null), []);
+check("All on the button", choiceLabel([], "All authors", "authors"), "All authors");
+check("one name", choiceLabel(["Claude"], "All authors", "authors"), "Claude");
+check("two names that fit", choiceLabel(["Claude", "Jeroen"], "All authors", "authors"), "Claude, Jeroen");
+check("two names that do not fit", choiceLabel(["Bartholomew Longname", "Maximiliana Otherly"], "All authors", "authors"), "2 authors");
+check("three names are always a count", choiceLabel(["A", "B", "C"], "All authors", "authors"), "3 authors");
+
+console.log("\n=== The list of notes with callouts ===");
+const calloutNote = (name, count, mtime) => ({ note: { name, mtime }, visible: Array(count).fill({}) });
+const calloutNotes = [calloutNote("few", 1, 300), calloutNote("many", 3, 100), calloutNote("tie", 1, 200)];
+check("most callouts first, a tie to the last saved", orderCalloutNotes(calloutNotes, "count").map(e => e.note.name), ["many", "few", "tie"]);
+check("or the last saved first", orderCalloutNotes(calloutNotes, "saved").map(e => e.note.name), ["few", "tie", "many"]);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

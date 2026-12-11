@@ -21,10 +21,14 @@ export interface AnnotationFilters {
 	delete: boolean;
 	insert: boolean;
 	replace: boolean;
-	/** Annotations with no author label. */
-	noAuthor: boolean;
 	/** Ordinary highlights and hidden comments with nothing attached. */
 	plain: boolean;
+}
+
+/** Which kinds the Callouts tab shows, kept like the annotation filters. */
+export interface CalloutFilters {
+	admonition: boolean;
+	callout: boolean;
 }
 
 export interface AnnotationReviewSettings {
@@ -36,10 +40,11 @@ export interface AnnotationReviewSettings {
 	 * changes with every click. See saveLocalState in main.ts.
 	 */
 	repliesExpanded: boolean;
-	admonitionsExpanded: boolean;
-	/** The order of the list of notes and of the cards, kept on this device like the expanded state. */
+	calloutsExpanded: boolean;
+	/** The order of the lists of notes and of the cards, kept on this device like the expanded state. */
 	notesSort: NotesSort;
 	cardsSort: CardsSort;
+	calloutNotesSort: CalloutNotesSort;
 	/** The wrapper the commands write, per operation. For comments this is the comment on a selection. */
 	wrappers: Record<AnnotationType, Wrapper>;
 	/** A comment on a spot has two choices: Obsidian never opens a highlight that starts with >. */
@@ -57,6 +62,7 @@ export interface AnnotationReviewSettings {
 	/** Show the date of every comment on a card. Without it, only the selected card shows them. */
 	commentDates: boolean;
 	filters: AnnotationFilters;
+	calloutFilters: CalloutFilters;
 	/** Hide the syntax and color the text in live preview. */
 	renderInEditor: boolean;
 	/**
@@ -95,9 +101,10 @@ export interface AnnotationReviewSettings {
 export const DEFAULT_SETTINGS: AnnotationReviewSettings = {
 	defaultAuthor: "",
 	repliesExpanded: false,
-	admonitionsExpanded: false,
+	calloutsExpanded: false,
 	notesSort: "count",
 	cardsSort: "note",
+	calloutNotesSort: "count",
 	wrappers: { comment: "brace", delete: "brace", replace: "brace", insert: "brace" },
 	pointCommentWrapper: "brace",
 	fencedFallback: "brace",
@@ -106,7 +113,8 @@ export const DEFAULT_SETTINGS: AnnotationReviewSettings = {
 	timeNotation: "unix",
 	dateStyle: "date",
 	commentDates: false,
-	filters: { comment: true, delete: true, insert: true, replace: true, noAuthor: true, plain: true },
+	filters: { comment: true, delete: true, insert: true, replace: true, plain: true },
+	calloutFilters: { admonition: true, callout: true },
 	renderInEditor: true,
 	changeAuthorStyle: "underline",
 	commentAuthorStyle: "chip",
@@ -127,6 +135,9 @@ export type NotesSort = "count" | "recent";
 
 /** The cards in the order of the note, or the newest first. */
 export type CardsSort = "note" | "newest";
+
+/** The notes with the most callouts first, or the last saved first. Callouts carry no time. */
+export type CalloutNotesSort = "count" | "saved";
 
 const WRAPPER_LABELS: Record<Wrapper, string> = {
 	brace: "Braces",

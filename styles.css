@@ -104,6 +104,15 @@
 	height: auto;
 	min-height: 0;
 	line-height: 1.4;
+	min-width: 0;
+}
+
+/* A long label ends in an ellipsis instead of pushing the buttons beside it. */
+.annotation-review-filter-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .annotation-review-filter-btn:hover {
@@ -117,6 +126,7 @@
 
 .annotation-review-filter-chevron {
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
 }
 
@@ -564,23 +574,24 @@
 	font-size: inherit;
 }
 
-/* Admonition items: the header is a title bar attached directly to the top of
+/* Callout items: the header is a title bar attached directly to the top of
    the content, not a box wrapping around the whole thing, so the live-rendered
-   admonition (or plain code block fallback) never sits inside a second box. */
+   callout or admonition (or plain code block fallback) never sits inside a
+   second box. */
 
-.annotation-review-admonition-card {
+.annotation-review-callout-card {
 	margin-bottom: 10px;
 }
 
 /* The block the caret is in or that was clicked in the note, in the accent
    that marks the active annotation card. An outline, since these cards have
    no border of their own. */
-.annotation-review-admonition-card.is-active {
+.annotation-review-callout-card.is-active {
 	outline: 1px solid var(--interactive-accent);
 	outline-offset: 2px;
 }
 
-.annotation-review-ad-header {
+.annotation-review-callout-header {
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -589,27 +600,26 @@
 	border-radius: 6px 6px 0 0;
 }
 
-.annotation-review-ad-type {
+.annotation-review-callout-type {
 	font-size: 0.8em;
 	color: var(--text-faint);
-	text-transform: lowercase;
 }
 
-.annotation-review-ad-delete {
+.annotation-review-callout-delete {
 	margin-left: auto;
 	opacity: 0;
 	transition: opacity 0.15s ease;
 }
 
-.annotation-review-admonition-card:hover .annotation-review-ad-delete {
+.annotation-review-callout-card:hover .annotation-review-callout-delete {
 	opacity: 0.7;
 }
 
-.annotation-review-ad-delete:hover {
+.annotation-review-callout-delete:hover {
 	opacity: 1 !important;
 }
 
-.annotation-review-ad-render {
+.annotation-review-callout-render {
 	background: var(--background-secondary);
 	border-radius: 0 0 6px 6px;
 	padding: 0 10px 10px 10px;
@@ -618,11 +628,11 @@
 	position: relative;
 }
 
-.annotation-review-ad-render.is-expanded {
+.annotation-review-callout-render.is-expanded {
 	max-height: none;
 }
 
-.annotation-review-ad-render:not(.is-expanded)::after {
+.annotation-review-callout-render:not(.is-expanded)::after {
 	content: "";
 	position: absolute;
 	bottom: 0;
@@ -633,11 +643,11 @@
 	pointer-events: none;
 }
 
-.annotation-review-ad-render :first-child {
+.annotation-review-callout-render :first-child {
 	margin-top: 0;
 }
 
-.annotation-review-ad-render :last-child {
+.annotation-review-callout-render :last-child {
 	margin-bottom: 0;
 }
 

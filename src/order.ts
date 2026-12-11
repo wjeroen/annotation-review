@@ -1,6 +1,6 @@
-import type { CardsSort, NotesSort } from "./settings";
+import type { CalloutNotesSort, CardsSort, NotesSort } from "./settings";
 import type { ReadTime } from "./dates";
-import { Annotation, NoteAnnotations } from "./types";
+import { Annotation, CalloutBlock, NoteAnnotations } from "./types";
 
 /** Newest first, and whatever carries no time after everything that does. */
 function newerFirst(a: number | undefined, b: number | undefined): number {
@@ -70,4 +70,20 @@ export function orderCards(annotations: Annotation[], sort: CardsSort): Annotati
 	if (sort === "note") return groups;
 	const newest = new Map(groups.map(g => [g, newestTime(g)?.time]));
 	return [...groups].sort((a, b) => newerFirst(newest.get(a), newest.get(b)));
+}
+
+/** A note in the list of notes on the Callouts tab, with the blocks the filters show. */
+export interface CalloutNoteEntry {
+	note: NoteAnnotations;
+	visible: CalloutBlock[];
+}
+
+/**
+ * The list of notes on the Callouts tab, by most callouts, a tie going to the
+ * last saved, or by the last saved. Callouts carry no time of their own.
+ */
+export function orderCalloutNotes(entries: CalloutNoteEntry[], sort: CalloutNotesSort): CalloutNoteEntry[] {
+	const bySaved = (a: CalloutNoteEntry, b: CalloutNoteEntry) => b.note.mtime - a.note.mtime;
+	if (sort === "count") return [...entries].sort((a, b) => b.visible.length - a.visible.length || bySaved(a, b));
+	return [...entries].sort(bySaved);
 }

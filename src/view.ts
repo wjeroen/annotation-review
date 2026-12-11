@@ -1,12 +1,13 @@
-import { ItemView, Keymap, MarkdownRenderer, Menu, Platform, WorkspaceLeaf, setIcon, setTooltip } from "obsidian";
+import { ItemView, Keymap, MarkdownRenderer, Menu, MenuItem, Platform, WorkspaceLeaf, setIcon, setTooltip } from "obsidian";
 import type AnnotationReviewPlugin from "../main";
-import { AdmonitionBlock, Annotation, AnnotationType, Authored, NoteAnnotations, TextSpan } from "./types";
-import { AnnotationFilters } from "./settings";
+import { Annotation, AnnotationType, Authored, CalloutBlock, NoteAnnotations, TextSpan } from "./types";
+import { AnnotationFilters, CalloutFilters } from "./settings";
 import { applyChipColor } from "./authors";
 import { noteOf } from "./actions";
 import { linkPieces } from "./links";
 import { dateTexts } from "./dates";
-import { newestTime, orderCards, orderNotes } from "./order";
+import { newestTime, orderCalloutNotes, orderCards, orderNotes } from "./order";
+import { choiceLabel, shortLabel, toggleChoice } from "./choices";
 
 /**
  * Sizes a textarea to its content, so it shows every line and grows as more
@@ -118,27 +119,75 @@ const TYPE_LABELS: Record<AnnotationType, string> = {
 };
 
 const NO_AUTHOR = "__none__";
-const ALL_VALUE = "";
 
 /**
  * What the sidebar shows of a note's annotations under the current filters.
- * A linked set stays whole as soon as one of its members matches. Half a move
- * in the list is worse than a card the filter did not ask for. The list of
- * notes counts with this too, so the numbers on a note are the cards it opens
- * to.
+ * No author chosen means every author. A linked set stays whole as soon as
+ * one of its members matches. Half a move in the list is worse than a card
+ * the filter did not ask for. The list of notes counts with this too, so the
+ * numbers on a note are the cards it opens to.
  */
-function visibleAnnotations(annotations: Annotation[], filters: AnnotationFilters, author: string): Annotation[] {
+function visibleAnnotations(annotations: Annotation[], filters: AnnotationFilters, authors: string[]): Annotation[] {
 	const matches = (a: Annotation) => {
 		if (!filters[a.type]) return false;
-		const names = authorsOf(a);
-		if (names.length === 0 && !filters.noAuthor) return false;
 		if (a.isPlain && !filters.plain) return false;
-		if (author === ALL_VALUE) return true;
-		if (author === NO_AUTHOR) return names.length === 0;
-		return names.includes(author);
+		if (authors.length === 0) return true;
+		const names = authorsOf(a);
+		if (names.length === 0) return authors.includes(NO_AUTHOR);
+		return names.some(name => authors.includes(name));
 	};
 	const kept = new Set(annotations.filter(matches).map(a => a.link).filter((link): link is string => !!link));
 	return annotations.filter(a => matches(a) || (a.link !== undefined && kept.has(a.link)));
+}
+
+/** The blocks the Callouts tab shows: the kinds the filter keeps, of the chosen types, or of every type when none is chosen. */
+function visibleCallouts(blocks: CalloutBlock[], filters: CalloutFilters, types: string[]): CalloutBlock[] {
+	return blocks.filter(b => filters[b.kind] && (types.length === 0 || types.includes(b.calloutType)));
+}
+
+/**
+ * Obsidian closes a menu right after an item's click handler, with
+ * menu.hide(). This skips that one call, so several items can be ticked in a
+ * row, and a click outside still closes the menu. If Obsidian stops making
+ * the call, the timeout puts hide back, so the menu never gets stuck open.
+ */
+function keepOpenOnce(menu: Menu) {
+	const own = menu as unknown as { hide?: () => Menu };
+	own.hide = () => {
+		delete own.hide;
+		return menu;
+	};
+	window.setTimeout(() => {
+		if (Object.prototype.hasOwnProperty.call(own, "hide")) delete own.hide;
+	}, 0);
+}
+
+/**
+ * A check mark that can come and go while the menu stays open. Obsidian's
+ * setChecked(false) detaches the check mark, and a later setChecked(true)
+ * does not put it back, since a menu normally closes after one click. So the
+ * detached check mark is put back here. Both fields are not public API.
+ */
+function setTick(item: MenuItem, on: boolean) {
+	item.setChecked(on);
+	const own = item as unknown as { checkIconEl?: HTMLElement; dom?: HTMLElement };
+	if (on && own.checkIconEl && own.dom && !own.checkIconEl.isConnected) own.dom.appendChild(own.checkIconEl);
+}
+
+/** A choice in a multi-select menu: what it stores and what it says. */
+interface Choice {
+	value: string;
+	title: string;
+}
+
+/**
+ * The names in a menu that more than one value would share, such as two
+ * callout types that both go by Note. Those get the value behind the name.
+ */
+function distinctTitles(choices: Choice[]): Choice[] {
+	const seen = new Map<string, number>();
+	for (const c of choices) seen.set(c.title, (seen.get(c.title) ?? 0) + 1);
+	return choices.map(c => ((seen.get(c.title) ?? 0) > 1 ? { value: c.value, title: `${c.title} (${c.value})` } : c));
 }
 
 interface EditableOptions {
@@ -154,14 +203,15 @@ interface EditableOptions {
 
 export class AnnotationReviewView extends ItemView {
 	plugin: AnnotationReviewPlugin;
-	private activeTab: "annotations" | "admonitions" = "annotations";
-	private selectedAuthor: string = ALL_VALUE;
-	private selectedAdType: string = ALL_VALUE;
+	private activeTab: "annotations" | "callouts" = "annotations";
+	/** The chosen authors and callout types. None chosen means all. They last while the panel is open. */
+	private selectedAuthors: string[] = [];
+	private selectedTypes: string[] = [];
 	private scrollArea: HTMLElement | null = null;
 	private lastSignature = "";
-	/** The list of every annotated note in the vault, in place of this note's cards. */
-	private showNotes = false;
-	/** What the last vault scan found, null while one is running for a list just opened. */
+	/** The list of notes in the vault, in place of this note's cards, per tab. */
+	private showNotes = { annotations: false, callouts: false };
+	/** What the last vault scan found, for both tabs, null while one is running for a list just opened. */
 	private notes: NoteAnnotations[] | null = null;
 	/** Only the newest vault scan may publish, like the note scans in the plugin. */
 	private notesToken = 0;
@@ -169,8 +219,8 @@ export class AnnotationReviewView extends ItemView {
 	private onScreen = true;
 	/** The card the list last scrolled to, so the same card never moves the list twice. */
 	private scrolledTo: string | null = null;
-	/** The same for the admonition cards. */
-	private scrolledToAdmonition: string | null = null;
+	/** The same for the callout cards. */
+	private scrolledToCallout: string | null = null;
 	private visibility: IntersectionObserver | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: AnnotationReviewPlugin) {
@@ -190,7 +240,7 @@ export class AnnotationReviewView extends ItemView {
 		if (this.listingNotes()) return;
 		if (this.dataSignature() === this.lastSignature) {
 			this.setActiveAnnotation(this.plugin.activeAnnotationId);
-			this.setActiveAdmonition(this.plugin.activeAdmonitionId);
+			this.setActiveCallout(this.plugin.activeCalloutId);
 			return;
 		}
 		if (this.isEditing()) return;
@@ -198,13 +248,13 @@ export class AnnotationReviewView extends ItemView {
 	}
 
 	private listingNotes(): boolean {
-		return this.activeTab === "annotations" && this.showNotes;
+		return this.showNotes[this.activeTab];
 	}
 
 	private dataSignature(): string {
 		const annotations = this.plugin.annotations.map(a => `${a.matchStart}:${a.fullMatch}`).join("|");
-		const admonitions = this.plugin.admonitions.map(b => `${b.matchStart}:${b.raw}`).join("|");
-		return `${this.plugin.scannedPath}##${annotations}##${admonitions}`;
+		const callouts = this.plugin.callouts.map(b => `${b.matchStart}:${b.raw}`).join("|");
+		return `${this.plugin.scannedPath}##${annotations}##${callouts}`;
 	}
 
 	/** True while a field inside the panel has focus, so it isn't torn down mid-edit. */
@@ -243,23 +293,23 @@ export class AnnotationReviewView extends ItemView {
 	}
 
 	/**
-	 * Marks the admonition card for the block the caret is in or that was
+	 * Marks the callout card for the block the caret is in or that was
 	 * clicked in the note, by the same rules as the annotation cards. Its
-	 * cards only exist while the Admonitions tab is open.
+	 * cards only exist while the Callouts tab is open.
 	 */
-	setActiveAdmonition(id: string | null, force = false) {
-		const cards = Array.from(this.containerEl.querySelectorAll<HTMLElement>(".annotation-review-admonition-card"));
+	setActiveCallout(id: string | null, force = false) {
+		const cards = Array.from(this.containerEl.querySelectorAll<HTMLElement>(".annotation-review-callout-card"));
 		let target: HTMLElement | null = null;
 		for (const card of cards) {
 			const on = id !== null && card.dataset.id === id;
 			card.toggleClass("is-active", on);
 			if (on) target = card;
 		}
-		if (id === null) this.scrolledToAdmonition = null;
-		if (!force && id === this.scrolledToAdmonition) return;
+		if (id === null) this.scrolledToCallout = null;
+		if (!force && id === this.scrolledToCallout) return;
 		if (target && this.onScreen) {
 			target.scrollIntoView({ block: "nearest" });
-			this.scrolledToAdmonition = id;
+			this.scrolledToCallout = id;
 		}
 	}
 
@@ -285,7 +335,7 @@ export class AnnotationReviewView extends ItemView {
 			this.onScreen = entries.some(entry => entry.isIntersecting);
 			if (this.onScreen) {
 				this.setActiveAnnotation(this.plugin.activeAnnotationId, true);
-				this.setActiveAdmonition(this.plugin.activeAdmonitionId, true);
+				this.setActiveCallout(this.plugin.activeCalloutId, true);
 			}
 		});
 		this.visibility.observe(this.containerEl);
@@ -307,17 +357,18 @@ export class AnnotationReviewView extends ItemView {
 
 		const scrollArea = container.createEl("div", { cls: "annotation-review-scroll-area" });
 		this.scrollArea = scrollArea;
-		if (this.listingNotes()) {
-			this.renderNotesList(scrollArea);
-		} else if (this.activeTab === "annotations") {
-			this.renderAnnotationsList(scrollArea);
+		if (this.activeTab === "annotations") {
+			if (this.listingNotes()) this.renderNotesList(scrollArea);
+			else this.renderAnnotationsList(scrollArea);
+		} else if (this.listingNotes()) {
+			this.renderCalloutNotesList(scrollArea);
 		} else {
-			this.renderAdmonitionsList(scrollArea);
+			this.renderCalloutsList(scrollArea);
 		}
 
 		if (previousScroll > 0) {
 			scrollArea.scrollTop = previousScroll;
-			// Admonitions render asynchronously and change the height as they
+			// Callouts render asynchronously and change the height as they
 			// land, so put the scroll position back once more after that.
 			window.setTimeout(() => {
 				if (this.scrollArea === scrollArea) scrollArea.scrollTop = previousScroll;
@@ -345,23 +396,33 @@ export class AnnotationReviewView extends ItemView {
 			this.render();
 		});
 
-		const admonitionsTab = tabs.createEl("button", {
-			cls: `annotation-review-tab ${this.activeTab === "admonitions" ? "is-active" : ""}`
+		const calloutsTab = tabs.createEl("button", {
+			cls: `annotation-review-tab ${this.activeTab === "callouts" ? "is-active" : ""}`
 		});
-		const admIcon = admonitionsTab.createEl("span", { cls: "annotation-review-tab-icon" });
-		setIcon(admIcon, "info");
-		admonitionsTab.createEl("span", { text: "Admonitions" });
-		admonitionsTab.addEventListener("click", () => {
-			if (this.activeTab === "admonitions") return;
-			this.activeTab = "admonitions";
+		const calloutIcon = calloutsTab.createEl("span", { cls: "annotation-review-tab-icon" });
+		setIcon(calloutIcon, "info");
+		calloutsTab.createEl("span", { text: "Callouts" });
+		calloutsTab.addEventListener("click", () => {
+			if (this.activeTab === "callouts") return;
+			this.activeTab = "callouts";
 			this.scrollArea = null;
 			this.render();
 		});
 	}
 
-	private createFilterButton(container: Element, label: string, buildMenu: (menu: Menu) => void): HTMLElement {
+	/**
+	 * A button that opens a menu. With `fallback`, the label gives way to it
+	 * when it does not fit, once the rest of the row is in place, so two
+	 * chosen names become "2 authors" in a narrow sidebar.
+	 */
+	private createFilterButton(container: Element, label: string, buildMenu: (menu: Menu) => void, fallback?: string): HTMLElement {
 		const btn = container.createEl("button", { cls: "annotation-review-filter-btn" });
-		btn.createEl("span", { cls: "annotation-review-filter-label", text: label });
+		const labelEl = btn.createEl("span", { cls: "annotation-review-filter-label", text: label });
+		if (fallback) {
+			window.setTimeout(() => {
+				if (labelEl.isConnected && labelEl.scrollWidth > labelEl.clientWidth) labelEl.setText(fallback);
+			}, 0);
+		}
 		const chevron = btn.createEl("span", { cls: "annotation-review-filter-chevron" });
 		setIcon(chevron, "chevron-down");
 		btn.addEventListener("click", () => {
@@ -373,13 +434,110 @@ export class AnnotationReviewView extends ItemView {
 		return btn;
 	}
 
+	/**
+	 * A button for a multi-select filter, on authors or on callout types. Its
+	 * menu starts with All, which stands for no choice, and stays open while
+	 * several are ticked, the panel redrawing behind it after each tick. A
+	 * chosen value that the list no longer holds stays in the menu, so it can
+	 * be taken away again.
+	 */
+	private createChoiceButton(
+		container: Element,
+		all: string,
+		plural: string,
+		values: string[],
+		nameOf: (value: string) => string,
+		get: () => string[],
+		set: (chosen: string[]) => void
+	) {
+		const chosen = get();
+		const choices = distinctTitles([...values, ...chosen.filter(v => !values.includes(v))].map(value => ({ value, title: nameOf(value) })));
+		const names = choices.filter(c => chosen.includes(c.value)).map(c => c.title);
+		const label = choiceLabel(names, all, plural);
+		this.createFilterButton(
+			container,
+			label,
+			menu => {
+				const items: { item: MenuItem; value: string | null }[] = [];
+				const refresh = () => {
+					const now = get();
+					for (const { item, value } of items) setTick(item, value === null ? now.length === 0 : now.includes(value));
+				};
+				const add = (title: string, value: string | null) =>
+					menu.addItem(item => {
+						items.push({ item, value });
+						item.setTitle(title).onClick(() => {
+							keepOpenOnce(menu);
+							set(toggleChoice(get(), value));
+							refresh();
+							this.render();
+						});
+					});
+				add(all, null);
+				for (const c of choices) add(c.title, c.value);
+				refresh();
+			},
+			names.length === 2 ? `2 ${plural}` : undefined
+		);
+	}
+
+	/** On and off switches in a menu that stays open while several are switched. Saved on this device. */
+	private addToggles<K extends string>(menu: Menu, toggles: [string, K][], state: Record<K, boolean>) {
+		for (const [title, key] of toggles) {
+			menu.addItem(item => {
+				setTick(item, state[key]);
+				item.setTitle(title).onClick(() => {
+					keepOpenOnce(menu);
+					state[key] = !state[key];
+					setTick(item, state[key]);
+					this.plugin.saveLocalState();
+					this.render();
+				});
+			});
+		}
+	}
+
+	/** A button that opens a menu below itself. A filter button shows in the accent while it hides something. */
+	private createMenuButton(container: Element, icon: string, tooltip: string, filtering: boolean | null, fill: (menu: Menu) => void) {
+		const btn = container.createEl("button", { cls: "clickable-icon" });
+		if (filtering !== null) btn.addClass("annotation-review-filter-toggle");
+		if (filtering) btn.addClass("is-active");
+		setIcon(btn, icon);
+		setTooltip(btn, tooltip);
+		btn.addEventListener("click", () => {
+			const menu = new Menu();
+			fill(menu);
+			const rect = btn.getBoundingClientRect();
+			menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
+		});
+		return btn;
+	}
+
+	/** One choice of order in a sort menu. A new order starts at the top of the list. */
+	private addSortChoice(menu: Menu, title: string, checked: boolean, pick: () => void) {
+		menu.addItem(item =>
+			item
+				.setTitle(title)
+				.setChecked(checked)
+				.onClick(() => {
+					if (checked) return;
+					pick();
+					this.plugin.saveLocalState();
+					this.scrollArea = null;
+					this.render();
+				})
+		);
+	}
+
 	private renderFilterRow(container: Element) {
 		const filterRow = container.createEl("div", { cls: "annotation-review-filter-row" });
+		const settings = this.plugin.settings;
+		const tab = this.activeTab;
 
-		if (this.activeTab === "annotations") {
+		if (tab === "annotations") {
 			// In the list of notes the authors are the whole vault's, so the
 			// menu picks out every note one person annotated.
-			const listed = this.showNotes ? (this.notes ?? []).flatMap(n => n.annotations) : this.plugin.annotations;
+			const listed = this.showNotes.annotations ? (this.notes ?? []).flatMap(n => n.annotations) : this.plugin.annotations;
 			const authors = new Set<string>();
 			let hasNoAuthor = false;
 			let hasMoreReplies = false;
@@ -390,178 +548,114 @@ export class AnnotationReviewView extends ItemView {
 				const extra = a.replies.length - (noteOf(a) ? 1 : 0);
 				if (extra > 1) hasMoreReplies = true;
 			}
-			const sortedAuthors = Array.from(authors).sort((a, b) => a.localeCompare(b));
-			const currentLabel =
-				this.selectedAuthor === ALL_VALUE ? "All authors" : this.selectedAuthor === NO_AUTHOR ? "No author" : this.selectedAuthor;
-
-			this.createFilterButton(filterRow, currentLabel, menu => {
-				menu.addItem(item =>
-					item
-						.setTitle("All authors")
-						.setChecked(this.selectedAuthor === ALL_VALUE)
-						.onClick(() => {
-							this.selectedAuthor = ALL_VALUE;
-							this.render();
-						})
-				);
-				for (const author of sortedAuthors) {
-					menu.addItem(item =>
-						item
-							.setTitle(author)
-							.setChecked(this.selectedAuthor === author)
-							.onClick(() => {
-								this.selectedAuthor = author;
-								this.render();
-							})
-					);
-				}
-				if (hasNoAuthor) {
-					menu.addItem(item =>
-						item
-							.setTitle("No author")
-							.setChecked(this.selectedAuthor === NO_AUTHOR)
-							.onClick(() => {
-								this.selectedAuthor = NO_AUTHOR;
-								this.render();
-							})
-					);
-				}
-			});
+			const values = [...(hasNoAuthor ? [NO_AUTHOR] : []), ...Array.from(authors).sort((a, b) => a.localeCompare(b))];
+			this.createChoiceButton(
+				filterRow,
+				"All authors",
+				"authors",
+				values,
+				value => (value === NO_AUTHOR ? "No author" : value),
+				() => this.selectedAuthors,
+				chosen => (this.selectedAuthors = chosen)
+			);
 
 			// What kinds of annotation to show. Saved, and the same for every
-			// note, unlike the author filter, which lasts while the panel is open.
-			const filters = this.plugin.settings.filters;
-			const anyOff = Object.values(filters).some(v => !v);
-			const filterBtn = filterRow.createEl("button", {
-				cls: `clickable-icon annotation-review-filter-toggle ${anyOff ? "is-active" : ""}`
-			});
-			setIcon(filterBtn, "list-filter");
-			setTooltip(filterBtn, "Filter");
-			filterBtn.addEventListener("click", () => {
-				const menu = new Menu();
-				const toggle = (title: string, key: keyof AnnotationFilters) =>
-					menu.addItem(item =>
-						item
-							.setTitle(title)
-							.setChecked(filters[key])
-							.onClick(() => {
-								filters[key] = !filters[key];
-								this.plugin.saveLocalState();
-								this.render();
-							})
-					);
-				toggle("Comments", "comment");
-				toggle("Deletions", "delete");
-				toggle("Insertions", "insert");
-				toggle("Replacements", "replace");
-				menu.addSeparator();
-				toggle("No author", "noAuthor");
-				toggle("Bare selections", "plain");
-				const rect = filterBtn.getBoundingClientRect();
-				menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
-			});
+			// note, unlike the author menu, which lasts while the panel is open.
+			const filters = settings.filters;
+			this.createMenuButton(filterRow, "list-filter", "Filter", Object.values(filters).some(v => !v), menu =>
+				this.addToggles(
+					menu,
+					[
+						["Comments", "comment"],
+						["Deletions", "delete"],
+						["Insertions", "insert"],
+						["Replacements", "replace"],
+						["Bare selections", "plain"]
+					],
+					filters
+				)
+			);
 
-			// The order of the cards or of the list of notes, kept on this
-			// device. A new order starts at the top.
-			const sortBtn = filterRow.createEl("button", { cls: "clickable-icon" });
-			setIcon(sortBtn, "arrow-up-down");
-			setTooltip(sortBtn, "Sort");
-			sortBtn.addEventListener("click", () => {
-				const menu = new Menu();
-				const settings = this.plugin.settings;
-				const choice = (title: string, checked: boolean, pick: () => void) =>
-					menu.addItem(item =>
-						item
-							.setTitle(title)
-							.setChecked(checked)
-							.onClick(() => {
-								if (checked) return;
-								pick();
-								this.plugin.saveLocalState();
-								this.scrollArea = null;
-								this.render();
-							})
-					);
-				if (this.showNotes) {
-					choice("Most annotations", settings.notesSort === "count", () => (settings.notesSort = "count"));
-					choice("Newest annotations", settings.notesSort === "recent", () => (settings.notesSort = "recent"));
+			// The order of the cards or of the list of notes, kept on this device.
+			this.createMenuButton(filterRow, "arrow-up-down", "Sort", null, menu => {
+				if (this.showNotes.annotations) {
+					this.addSortChoice(menu, "Most annotations", settings.notesSort === "count", () => (settings.notesSort = "count"));
+					this.addSortChoice(menu, "Newest annotations", settings.notesSort === "recent", () => (settings.notesSort = "recent"));
 				} else {
-					choice("Order in the note", settings.cardsSort === "note", () => (settings.cardsSort = "note"));
-					choice("Newest first", settings.cardsSort === "newest", () => (settings.cardsSort = "newest"));
+					this.addSortChoice(menu, "Order in the note", settings.cardsSort === "note", () => (settings.cardsSort = "note"));
+					this.addSortChoice(menu, "Newest first", settings.cardsSort === "newest", () => (settings.cardsSort = "newest"));
 				}
-				const rect = sortBtn.getBoundingClientRect();
-				menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
 			});
 
-			if (!this.showNotes && hasMoreReplies) {
+			if (!this.showNotes.annotations && hasMoreReplies) {
 				// The first reply is always shown, so the toggle only matters
 				// once some annotation has more than one.
 				const expandBtn = filterRow.createEl("button", { cls: "clickable-icon" });
-				setIcon(expandBtn, this.plugin.settings.repliesExpanded ? "chevrons-down-up" : "chevrons-up-down");
-				setTooltip(expandBtn, this.plugin.settings.repliesExpanded ? "Collapse comments" : "Expand comments");
+				setIcon(expandBtn, settings.repliesExpanded ? "chevrons-down-up" : "chevrons-up-down");
+				setTooltip(expandBtn, settings.repliesExpanded ? "Collapse comments" : "Expand comments");
 				expandBtn.addEventListener("click", () => {
-					this.plugin.settings.repliesExpanded = !this.plugin.settings.repliesExpanded;
+					settings.repliesExpanded = !settings.repliesExpanded;
 					this.plugin.saveLocalState();
 					this.render();
 				});
 			}
-
-			// Everything after this sits at the right end, so the notes button
-			// keeps its place next to Refresh whatever the author label says.
-			filterRow.createEl("div", { cls: "annotation-review-spacer" });
-
-			// Every note in the vault that holds an annotation. The vault is
-			// read each time the list opens, so it is never older than that.
-			const notesBtn = filterRow.createEl("button", {
-				cls: `clickable-icon annotation-review-notes-toggle ${this.showNotes ? "is-active" : ""}`
-			});
-			setIcon(notesBtn, "files");
-			setTooltip(notesBtn, this.showNotes ? "Back to this note" : "Notes with annotations");
-			notesBtn.addEventListener("click", () => {
-				this.showNotes = !this.showNotes;
-				// A list just opened starts at the top.
-				this.scrollArea = null;
-				if (this.showNotes) void this.loadNotes(true);
-				else this.render();
-			});
 		} else {
-			const types = Array.from(new Set(this.plugin.admonitions.map(b => b.adType))).sort((a, b) => a.localeCompare(b));
-			const currentLabel = this.selectedAdType === ALL_VALUE ? "All types" : this.selectedAdType;
+			// The types of both kinds in one menu, so ad-j and [!j] are one type.
+			const listed = this.showNotes.callouts ? (this.notes ?? []).flatMap(n => n.callouts) : this.plugin.callouts;
+			const nameOf = (type: string) => shortLabel(this.plugin.calloutName(type));
+			const types = Array.from(new Set(listed.map(b => b.calloutType))).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+			this.createChoiceButton(filterRow, "All types", "types", types, nameOf, () => this.selectedTypes, chosen => (this.selectedTypes = chosen));
 
-			this.createFilterButton(filterRow, currentLabel, menu => {
-				menu.addItem(item =>
-					item
-						.setTitle("All types")
-						.setChecked(this.selectedAdType === ALL_VALUE)
-						.onClick(() => {
-							this.selectedAdType = ALL_VALUE;
-							this.render();
-						})
-				);
-				for (const t of types) {
-					menu.addItem(item =>
-						item
-							.setTitle(t)
-							.setChecked(this.selectedAdType === t)
-							.onClick(() => {
-								this.selectedAdType = t;
-								this.render();
-							})
-					);
-				}
-			});
+			const filters = settings.calloutFilters;
+			this.createMenuButton(filterRow, "list-filter", "Filter", Object.values(filters).some(v => !v), menu =>
+				this.addToggles(
+					menu,
+					[
+						["Admonitions", "admonition"],
+						["Callouts", "callout"]
+					],
+					filters
+				)
+			);
 
-			const expandBtn = filterRow.createEl("button", { cls: "clickable-icon" });
-			setIcon(expandBtn, this.plugin.settings.admonitionsExpanded ? "chevrons-down-up" : "chevrons-up-down");
-			setTooltip(expandBtn, this.plugin.settings.admonitionsExpanded ? "Collapse all" : "Expand all");
-			expandBtn.addEventListener("click", () => {
-				this.plugin.settings.admonitionsExpanded = !this.plugin.settings.admonitionsExpanded;
-				this.plugin.saveLocalState();
-				this.render();
-			});
-
-			filterRow.createEl("div", { cls: "annotation-review-spacer" });
+			if (this.showNotes.callouts) {
+				// Callouts carry no time, so the other order is the save time.
+				this.createMenuButton(filterRow, "arrow-up-down", "Sort", null, menu => {
+					this.addSortChoice(menu, "Most callouts", settings.calloutNotesSort === "count", () => (settings.calloutNotesSort = "count"));
+					this.addSortChoice(menu, "Last saved", settings.calloutNotesSort === "saved", () => (settings.calloutNotesSort = "saved"));
+				});
+			} else {
+				const expandBtn = filterRow.createEl("button", { cls: "clickable-icon" });
+				setIcon(expandBtn, settings.calloutsExpanded ? "chevrons-down-up" : "chevrons-up-down");
+				setTooltip(expandBtn, settings.calloutsExpanded ? "Collapse all" : "Expand all");
+				expandBtn.addEventListener("click", () => {
+					settings.calloutsExpanded = !settings.calloutsExpanded;
+					this.plugin.saveLocalState();
+					this.render();
+				});
+			}
 		}
+
+		// Everything after this sits at the right end, so the notes button
+		// keeps its place next to Refresh whatever the menu label says.
+		filterRow.createEl("div", { cls: "annotation-review-spacer" });
+
+		// Every note in the vault that holds an annotation, or a callout on
+		// the Callouts tab. The vault is read each time a list opens, so it is
+		// never older than that.
+		const listing = this.showNotes[tab];
+		const notesBtn = filterRow.createEl("button", {
+			cls: `clickable-icon annotation-review-notes-toggle ${listing ? "is-active" : ""}`
+		});
+		setIcon(notesBtn, "files");
+		setTooltip(notesBtn, listing ? "Back to this note" : tab === "annotations" ? "Notes with annotations" : "Notes with callouts");
+		notesBtn.addEventListener("click", () => {
+			this.showNotes[tab] = !listing;
+			// A list just opened starts at the top.
+			this.scrollArea = null;
+			if (this.showNotes[tab]) void this.loadNotes(true);
+			else this.render();
+		});
 
 		const refreshBtn = filterRow.createEl("button", { cls: "clickable-icon annotation-review-refresh" });
 		setIcon(refreshBtn, "refresh-cw");
@@ -571,7 +665,7 @@ export class AnnotationReviewView extends ItemView {
 
 	private renderAnnotationsList(container: Element) {
 		const annotations = this.plugin.annotations;
-		const filtered = visibleAnnotations(annotations, this.plugin.settings.filters, this.selectedAuthor);
+		const filtered = visibleAnnotations(annotations, this.plugin.settings.filters, this.selectedAuthors);
 
 		const list = container.createEl("div", { cls: "annotation-review-list" });
 		if (filtered.length === 0) {
@@ -1116,7 +1210,7 @@ export class AnnotationReviewView extends ItemView {
 		// Counts and times come from the cards a note opens to.
 		const shown = orderNotes(
 			this.notes
-				.map(note => ({ note, visible: visibleAnnotations(note.annotations, filters, this.selectedAuthor) }))
+				.map(note => ({ note, visible: visibleAnnotations(note.annotations, filters, this.selectedAuthors) }))
 				.filter(entry => entry.visible.length > 0),
 			this.plugin.settings.notesSort
 		);
@@ -1172,66 +1266,114 @@ export class AnnotationReviewView extends ItemView {
 	}
 
 	/**
-	 * Opens a note from the list and goes back to its cards. The author filter
-	 * stays as it was, so a note picked for one author opens on that author's
-	 * cards.
+	 * Opens a note from a list and goes back to its cards. The menus stay as
+	 * they were, so a note picked for one author opens on that author's cards.
 	 */
 	private async openNote(path: string) {
-		this.showNotes = false;
+		this.showNotes[this.activeTab] = false;
 		this.scrollArea = null;
 		await this.plugin.openNote(path);
 		await this.plugin.rescanActiveFile();
 		this.render();
 	}
 
-	private renderAdmonitionsList(container: Element) {
-		const blocks = this.plugin.admonitions;
-		const filtered = blocks.filter(b => this.selectedAdType === ALL_VALUE || b.adType === this.selectedAdType);
+	/**
+	 * The notes in the vault with callouts or admonitions, under the same
+	 * menus as the cards. Each note shows a count per type.
+	 */
+	private renderCalloutNotesList(container: Element) {
+		const list = container.createEl("div", { cls: "annotation-review-list" });
+		if (this.notes === null) {
+			list.createEl("div", { cls: "annotation-review-empty", text: "Scanning the vault..." });
+			return;
+		}
+		const settings = this.plugin.settings;
+		const shown = orderCalloutNotes(
+			this.notes
+				.map(note => ({ note, visible: visibleCallouts(note.callouts, settings.calloutFilters, this.selectedTypes) }))
+				.filter(entry => entry.visible.length > 0),
+			settings.calloutNotesSort
+		);
+		if (shown.length === 0) {
+			list.createEl("div", {
+				cls: "annotation-review-empty",
+				text: this.notes.some(n => n.callouts.length > 0) ? "No notes match these filters." : "No notes with callouts in this vault."
+			});
+			return;
+		}
+		for (const { note, visible } of shown) {
+			const card = list.createEl("div", { cls: "annotation-review-card annotation-review-file-card" });
+			card.createEl("div", { cls: "annotation-review-file-name", text: note.name });
+			if (note.folder) card.createEl("div", { cls: "annotation-review-file-folder", text: note.folder });
+			const perType = new Map<string, number>();
+			for (const block of visible) perType.set(block.calloutType, (perType.get(block.calloutType) ?? 0) + 1);
+			const counts = card.createEl("div", { cls: "annotation-review-file-row" });
+			for (const [type, n] of Array.from(perType).sort((a, b) => b[1] - a[1])) {
+				counts.createEl("span", { cls: "annotation-review-badge", text: `${n} ${shortLabel(this.plugin.calloutName(type))}` });
+			}
+			card.addEventListener("click", () => void this.openNote(note.path));
+		}
+	}
+
+	private renderCalloutsList(container: Element) {
+		const blocks = this.plugin.callouts;
+		const filtered = visibleCallouts(blocks, this.plugin.settings.calloutFilters, this.selectedTypes);
 
 		const list = container.createEl("div", { cls: "annotation-review-list" });
 		if (filtered.length === 0) {
 			list.createEl("div", {
 				cls: "annotation-review-empty",
-				text: blocks.length === 0 ? "No admonition blocks found in this note." : "No admonition blocks match this filter."
+				text: blocks.length === 0 ? "No callouts found in this note." : "No callouts match these filters."
 			});
 			return;
 		}
 
 		for (const block of filtered) {
-			this.renderAdmonitionItem(list, block);
+			this.renderCalloutItem(list, block);
 		}
 	}
 
-	private renderAdmonitionItem(container: Element, block: AdmonitionBlock) {
-		const card = container.createEl("div", { cls: "annotation-review-card annotation-review-admonition-card" });
+	/**
+	 * One block: its type by name, such as Jeroen for `j`, with the syntax as
+	 * written on hover, then the block drawn through Obsidian's own renderer,
+	 * so it looks as it does in the note, the Admonition plugin's colors,
+	 * icons and titles included.
+	 */
+	private renderCalloutItem(container: Element, block: CalloutBlock) {
+		const card = container.createEl("div", { cls: "annotation-review-card annotation-review-callout-card" });
 		card.dataset.id = block.id;
-		if (block.id === this.plugin.activeAdmonitionId) card.addClass("is-active");
+		if (block.id === this.plugin.activeCalloutId) card.addClass("is-active");
 
-		const header = card.createEl("div", { cls: "annotation-review-ad-header" });
-		header.createEl("span", { cls: "annotation-review-ad-type", text: block.adType });
+		const header = card.createEl("div", { cls: "annotation-review-callout-header" });
+		const type = header.createEl("span", { cls: "annotation-review-callout-type", text: shortLabel(this.plugin.calloutName(block.calloutType)) });
+		setTooltip(type, block.written);
 		header.createEl("span", { cls: "annotation-review-line", text: `Line ${block.line}` });
 
-		const deleteBtn = header.createEl("button", { cls: "clickable-icon annotation-review-ad-delete" });
+		const deleteBtn = header.createEl("button", { cls: "clickable-icon annotation-review-callout-delete" });
 		setIcon(deleteBtn, "trash-2");
 		setTooltip(deleteBtn, "Delete this block");
 		deleteBtn.addEventListener("click", evt => {
 			evt.stopPropagation();
-			this.plugin.deleteAdmonition(block);
+			this.plugin.deleteCallout(block);
 		});
 
 		const renderZone = card.createEl("div", {
-			cls: `annotation-review-ad-render ${this.plugin.settings.admonitionsExpanded ? "is-expanded" : ""}`
+			cls: `annotation-review-callout-render ${this.plugin.settings.calloutsExpanded ? "is-expanded" : ""}`
 		});
-		MarkdownRenderer.render(this.app, block.raw, renderZone, block.filePath, this).catch(() => {
+		// A callout in a list item is indented in the note. Drawn alone with
+		// that indent, it would be a code block.
+		const indent = /^[ \t]*/.exec(block.raw)?.[0] ?? "";
+		const source = indent ? block.raw.split("\n").map(line => (line.startsWith(indent) ? line.slice(indent.length) : line.trimStart())).join("\n") : block.raw;
+		MarkdownRenderer.render(this.app, source, renderZone, block.filePath, this).catch(() => {
 			renderZone.setText(block.preview);
 		});
 
 		card.addEventListener("click", evt => {
 			if ((evt.target as HTMLElement).closest("button")) return;
 			// Marked before the caret gets there, so the list stays where it is.
-			this.plugin.activeAdmonitionId = block.id;
-			this.scrolledToAdmonition = block.id;
-			this.setActiveAdmonition(block.id);
+			this.plugin.activeCalloutId = block.id;
+			this.scrolledToCallout = block.id;
+			this.setActiveCallout(block.id);
 			this.plugin.revealRange(block.filePath, block.matchStart, block.matchEnd);
 		});
 	}

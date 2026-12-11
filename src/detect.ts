@@ -1,4 +1,4 @@
-import { AdmonitionBlock, Annotation, AnnotationReply, AnnotationType, ExcludedRange, FoundWrapper, InsertContext, InsertPoint, MetaChannel, TextSpan, Wrapper } from "./types";
+import { Annotation, AnnotationReply, AnnotationType, CalloutBlock, ExcludedRange, FoundWrapper, InsertContext, InsertPoint, MetaChannel, TextSpan, Wrapper } from "./types";
 import { ReadTime, parseTime } from "./dates";
 
 /*
@@ -893,22 +893,80 @@ export function detectAnnotations(content: string, filePath: string, options: De
 	return results;
 }
 
-export function detectAdmonitionBlocks(content: string, filePath: string): AdmonitionBlock[] {
-	const fenceRanges = getFenceRanges(content).filter(r => r.isAdBlock);
-	return fenceRanges.map(r => {
-		const body = content.slice(r.bodyStart, r.bodyEnd).trim();
-		const preview = body.length > 140 ? `${body.slice(0, 140)}…` : body;
-		return {
+/** The first line of a callout, `> [!type]`, with optional metadata after a `|` and an optional fold sign. */
+const CALLOUT_HEADER_REGEX = /^[ \t]*>[ \t]?\[!([^\]|]+)(?:\|[^\]]*)?\]/;
+const QUOTE_LINE_REGEX = /^[ \t]*>/;
+
+/** A block's first lines, for a card whose rendering failed. */
+function previewOf(text: string): string {
+	const body = text.trim();
+	return body.length > 140 ? `${body.slice(0, 140)}…` : body;
+}
+
+/**
+ * The blocks on the Callouts tab, in note order: every Admonition code block
+ * and every callout. A callout is a quote whose first line opens with
+ * `[!type]`, so a `[!type]` on a later line of a quote is text, as Obsidian
+ * draws it. It runs to the last quote line after it. Only the outer one of
+ * nested blocks is listed, since its card draws the inner one too, and
+ * nothing inside a code block is a callout.
+ */
+export function detectCalloutBlocks(content: string, filePath: string): CalloutBlock[] {
+	const fences = getFenceRanges(content);
+	const callouts: CalloutBlock[] = [];
+	let open: { start: number; end: number; type: string; written: string } | null = null;
+	const close = () => {
+		if (!open) return;
+		const raw = content.slice(open.start, open.end);
+		callouts.push({
+			id: makeId(filePath, open.start, open.written),
+			filePath,
+			line: lineAt(content, open.start),
+			matchStart: open.start,
+			matchEnd: open.end,
+			kind: "callout",
+			calloutType: open.type,
+			written: open.written,
+			preview: previewOf(raw.replace(/^[ \t]*>[ \t]?/gm, "")),
+			raw
+		});
+		open = null;
+	};
+	let pos = 0;
+	let previousQuoted = false;
+	for (const line of content.split("\n")) {
+		const lineStart = pos;
+		const lineEnd = pos + line.length;
+		pos = lineEnd + 1;
+		const quoted = QUOTE_LINE_REGEX.test(line);
+		if (open && quoted) open.end = lineEnd;
+		else {
+			close();
+			const header = quoted && !previousQuoted ? CALLOUT_HEADER_REGEX.exec(line) : null;
+			if (header && !fences.some(f => lineStart > f.start && lineStart < f.end)) {
+				open = { start: lineStart, end: lineEnd, type: header[1].trim().toLowerCase(), written: `[!${header[1]}]` };
+			}
+		}
+		previousQuoted = quoted;
+	}
+	close();
+
+	const insideCallout = (at: number) => callouts.some(c => at > c.matchStart && at < c.matchEnd);
+	const admonitions: CalloutBlock[] = fences
+		.filter(r => r.isAdBlock && !insideCallout(r.start))
+		.map(r => ({
 			id: makeId(filePath, r.start, r.infoString),
 			filePath,
 			line: lineAt(content, r.start),
 			matchStart: r.start,
 			matchEnd: r.end,
-			adType: r.infoString || "ad",
-			preview,
+			kind: "admonition",
+			calloutType: r.infoString.slice(3) || r.infoString,
+			written: r.infoString,
+			preview: previewOf(content.slice(r.bodyStart, r.bodyEnd)),
 			raw: content.slice(r.start, r.end)
-		};
-	});
+		}));
+	return [...admonitions, ...callouts].sort((a, b) => a.matchStart - b.matchStart);
 }
 
 /**

@@ -1,8 +1,8 @@
 import { Editor, EditorPosition, MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf, debounce, Platform } from "obsidian";
 import { EditorView } from "@codemirror/view";
-import { detectAdmonitionBlocks, detectAnnotations, getInsertContext } from "./src/detect";
+import { detectAnnotations, detectCalloutBlocks, getInsertContext } from "./src/detect";
 import { computeAddReply, computeAuthorEdit, computeLinkedMutation, computeMutation, computeRemoval, computeSpanReplace, AnnotationAction, MutationResult } from "./src/actions";
-import { AdmonitionBlock, Annotation, AnnotationType, Authored, NoteAnnotations, Wrapper } from "./src/types";
+import { Annotation, AnnotationType, Authored, CalloutBlock, NoteAnnotations, Wrapper } from "./src/types";
 import { AuthorModal, AnnotationTypePicker } from "./src/modals";
 import { Composed, composeComment, composeDelete, composeInsert, composePointComment, composeReplace, openReply } from "./src/compose";
 import { AnnotationReviewView, VIEW_TYPE_ANNOTATION_REVIEW } from "./src/view";
@@ -13,8 +13,11 @@ import { Stamp } from "./src/dates";
 import type { Extension } from "@codemirror/state";
 
 /** Sidebar state that stays on this device, see saveLocalState. */
-type LocalState = Pick<AnnotationReviewSettings, "repliesExpanded" | "admonitionsExpanded" | "notesSort" | "cardsSort" | "filters">;
-const LOCAL_KEYS: (keyof LocalState)[] = ["repliesExpanded", "admonitionsExpanded", "notesSort", "cardsSort", "filters"];
+type LocalState = Pick<
+	AnnotationReviewSettings,
+	"repliesExpanded" | "calloutsExpanded" | "notesSort" | "cardsSort" | "calloutNotesSort" | "filters" | "calloutFilters"
+>;
+const LOCAL_KEYS: (keyof LocalState)[] = ["repliesExpanded", "calloutsExpanded", "notesSort", "cardsSort", "calloutNotesSort", "filters", "calloutFilters"];
 const LOCAL_STATE_KEY = "annotation-review-state";
 
 /** How long to wait after the last keystroke before rescanning the note. */
@@ -56,14 +59,14 @@ function isOffScreen(cm: EditorView, pos: number): boolean {
 
 export default class AnnotationReviewPlugin extends Plugin {
 	annotations: Annotation[] = [];
-	admonitions: AdmonitionBlock[] = [];
+	callouts: CalloutBlock[] = [];
 	settings: AnnotationReviewSettings = { ...DEFAULT_SETTINGS };
 	/** Path of the note the current annotation list came from. */
 	scannedPath: string | null = null;
 	/** The annotation the caret is inside, if any. */
 	activeAnnotationId: string | null = null;
-	/** The admonition block the caret is inside or that was last clicked, if any. */
-	activeAdmonitionId: string | null = null;
+	/** The callout or admonition block the caret is inside or that was last clicked, if any. */
+	activeCalloutId: string | null = null;
 	/** Only the newest scan is allowed to publish its result. */
 	private scanToken = 0;
 	/**
@@ -118,7 +121,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 				}
 			})
 		);
-		// A click on an admonition drawn in live preview lands on the drawing,
+		// A click on a callout or admonition drawn in live preview lands on the drawing,
 		// which leaves the caret where it was, so the click itself says which
 		// block it was. posAtDOM gives where that drawing sits in the note.
 		this.registerEditorExtension(
@@ -126,7 +129,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 				mousedown: (event, cm) => {
 					if (!(event.target instanceof Node) || !cm.contentDOM.contains(event.target)) return false;
 					try {
-						this.syncAdmonition(cm, cm.posAtDOM(event.target));
+						this.syncCallout(cm, cm.posAtDOM(event.target));
 					} catch {
 						// Not part of the document, such as a gutter. Nothing to mark.
 					}
@@ -145,6 +148,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 		for (const key of Object.keys(this.settings)) if (!(key in DEFAULT_SETTINGS)) delete (this.settings as unknown as Record<string, unknown>)[key];
 		// Nested objects, so a key added in a later version still gets its default.
 		this.settings.filters = { ...DEFAULT_SETTINGS.filters, ...(saved.filters ?? {}) };
+		this.settings.calloutFilters = { ...DEFAULT_SETTINGS.calloutFilters };
 		this.settings.wrappers = { ...DEFAULT_SETTINGS.wrappers, ...(saved.wrappers ?? {}) };
 		this.settings.authorColors = { ...(saved.authorColors ?? {}) };
 		// Before 0.6.2 a comment on a spot took the comment wrapper. Percent
@@ -154,14 +158,20 @@ export default class AnnotationReviewPlugin extends Plugin {
 		if ((saved.timeNotation as string | undefined) === "seconds") this.settings.timeNotation = "unix";
 		// Sidebar state is per device. Whatever data.json still carries from
 		// before 0.6.2 seeds it, and the local copy wins once there is one.
-		const local = (this.app.loadLocalStorage?.(LOCAL_STATE_KEY) ?? null) as Partial<LocalState> | null;
+		// Before 0.10.0 the Callouts tab was the Admonitions tab.
+		const local = (this.app.loadLocalStorage?.(LOCAL_STATE_KEY) ?? null) as (Partial<LocalState> & { admonitionsExpanded?: boolean }) | null;
 		if (local) {
 			if (local.repliesExpanded !== undefined) this.settings.repliesExpanded = local.repliesExpanded;
-			if (local.admonitionsExpanded !== undefined) this.settings.admonitionsExpanded = local.admonitionsExpanded;
+			const calloutsExpanded = local.calloutsExpanded ?? local.admonitionsExpanded;
+			if (calloutsExpanded !== undefined) this.settings.calloutsExpanded = calloutsExpanded;
 			if (local.notesSort !== undefined) this.settings.notesSort = local.notesSort;
 			if (local.cardsSort !== undefined) this.settings.cardsSort = local.cardsSort;
+			if (local.calloutNotesSort !== undefined) this.settings.calloutNotesSort = local.calloutNotesSort;
 			this.settings.filters = { ...this.settings.filters, ...(local.filters ?? {}) };
+			this.settings.calloutFilters = { ...this.settings.calloutFilters, ...(local.calloutFilters ?? {}) };
 		}
+		// Before 0.10.0 the filter menu hid annotations without an author. The author menu does that now.
+		delete (this.settings.filters as unknown as Record<string, unknown>).noAuthor;
 		// The first 0.6.0 betas had one wrapper for three operations and one for
 		// insertions, and only wrote footnotes. Carry that over rather than
 		// silently switching someone to CriticMarkup.
@@ -198,10 +208,12 @@ export default class AnnotationReviewPlugin extends Plugin {
 	saveLocalState() {
 		const state: LocalState = {
 			repliesExpanded: this.settings.repliesExpanded,
-			admonitionsExpanded: this.settings.admonitionsExpanded,
+			calloutsExpanded: this.settings.calloutsExpanded,
 			notesSort: this.settings.notesSort,
 			cardsSort: this.settings.cardsSort,
-			filters: this.settings.filters
+			calloutNotesSort: this.settings.calloutNotesSort,
+			filters: this.settings.filters,
+			calloutFilters: this.settings.calloutFilters
 		};
 		this.app.saveLocalStorage?.(LOCAL_STATE_KEY, state);
 	}
@@ -378,7 +390,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 
 		if (!file || file.extension !== "md") {
 			this.annotations = [];
-			this.admonitions = [];
+			this.callouts = [];
 			this.scannedPath = null;
 			this.activeAnnotationId = null;
 			this.refreshView();
@@ -389,7 +401,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 		if (token !== this.scanToken) return;
 
 		this.annotations = this.detect(content, file.path);
-		this.admonitions = detectAdmonitionBlocks(content, file.path);
+		this.callouts = detectCalloutBlocks(content, file.path);
 		this.scannedPath = file.path;
 		// Offsets are fresh now, so work out the active card again before drawing.
 		const editor = this.getEditorFor(file.path);
@@ -398,8 +410,8 @@ export default class AnnotationReviewPlugin extends Plugin {
 			: null;
 		// A block marked by a click on its drawing keeps its mark, since that
 		// click left the caret elsewhere. The caret inside a block wins.
-		const blockAtCaret = editor ? this.admonitionAt(editor.posToOffset(editor.getCursor("from"))) : null;
-		this.activeAdmonitionId = blockAtCaret ?? (this.admonitions.some(b => b.id === this.activeAdmonitionId) ? this.activeAdmonitionId : null);
+		const blockAtCaret = editor ? this.calloutAt(editor.posToOffset(editor.getCursor("from"))) : null;
+		this.activeCalloutId = blockAtCaret ?? (this.callouts.some(b => b.id === this.activeCalloutId) ? this.activeCalloutId : null);
 		this.refreshView();
 
 		// The note on screen changed while this one was being read, so nothing
@@ -438,7 +450,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 	 */
 	private syncCursor(cm: EditorView, from: number, to: number) {
 		if (this.pathForEditorView(cm) !== this.scannedPath) return;
-		this.syncAdmonition(cm, from);
+		this.syncCallout(cm, from);
 		const id = innermostAt(this.annotations, from, to)?.id ?? null;
 		if (id === this.activeAnnotationId) return;
 		this.activeAnnotationId = id;
@@ -448,25 +460,40 @@ export default class AnnotationReviewPlugin extends Plugin {
 		}
 	}
 
-	/** The admonition block holding a spot in the scanned note, its closing fence included. */
-	private admonitionAt(pos: number): string | null {
-		return this.admonitions.find(b => pos >= b.matchStart && pos <= b.matchEnd)?.id ?? null;
+	/** The block holding a spot in the scanned note, its closing fence or last quote line included. */
+	private calloutAt(pos: number): string | null {
+		return this.callouts.find(b => pos >= b.matchStart && pos <= b.matchEnd)?.id ?? null;
 	}
 
 	/**
-	 * Marks the admonition card for the block at `pos`, the way the caret marks
-	 * an annotation card. The cards are only there while the Admonitions tab
-	 * is open, so nothing shows on the other tab.
+	 * Marks the card for the block at `pos`, the way the caret marks an
+	 * annotation card. The cards are only there while the Callouts tab is
+	 * open, so nothing shows on the other tab.
 	 */
-	private syncAdmonition(cm: EditorView, pos: number) {
+	private syncCallout(cm: EditorView, pos: number) {
 		if (this.pathForEditorView(cm) !== this.scannedPath) return;
-		const id = this.admonitionAt(pos);
-		if (id === this.activeAdmonitionId) return;
-		this.activeAdmonitionId = id;
+		const id = this.calloutAt(pos);
+		if (id === this.activeCalloutId) return;
+		this.activeCalloutId = id;
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_ANNOTATION_REVIEW)) {
 			const view = leaf.view;
-			if (view instanceof AnnotationReviewView) view.setActiveAdmonition(id);
+			if (view instanceof AnnotationReviewView) view.setActiveCallout(id);
 		}
+	}
+
+	/**
+	 * The name a type goes by on the Callouts tab: the title the Admonition
+	 * plugin gives it, such as Jeroen for `j`, or else the type with a capital,
+	 * which is the title Obsidian gives a callout. The Admonition plugin's
+	 * `admonitions` is not a public API, so anything else in its place counts
+	 * as no title.
+	 */
+	calloutName(type: string): string {
+		const plugins = (this.app as unknown as { plugins?: { getPlugin?(id: string): unknown } }).plugins;
+		const admonition = plugins?.getPlugin?.("obsidian-admonition") as { admonitions?: Record<string, { title?: unknown }> } | null | undefined;
+		const title = admonition?.admonitions?.[type]?.title;
+		if (typeof title === "string" && title.trim()) return title.trim();
+		return type.charAt(0).toUpperCase() + type.slice(1);
 	}
 
 	async applyAction(annotation: Annotation, action: AnnotationAction) {
@@ -509,7 +536,7 @@ export default class AnnotationReviewPlugin extends Plugin {
 		await this.mutate(annotation.filePath, content => computeSpanReplace(content, annotation, start, end, replacement));
 	}
 
-	async deleteAdmonition(block: AdmonitionBlock) {
+	async deleteCallout(block: CalloutBlock) {
 		await this.mutate(block.filePath, content => computeRemoval(content, block.matchStart, block.raw));
 	}
 
@@ -578,9 +605,10 @@ export default class AnnotationReviewPlugin extends Plugin {
 			const contents = await Promise.all(batch.map(file => open.get(file.path)?.getValue() ?? this.app.vault.cachedRead(file)));
 			batch.forEach((file, k) => {
 				const annotations = this.detect(contents[k], file.path);
-				if (annotations.length === 0) return;
+				const callouts = detectCalloutBlocks(contents[k], file.path);
+				if (annotations.length === 0 && callouts.length === 0) return;
 				const folder = file.parent && !file.parent.isRoot() ? file.parent.path : "";
-				notes.push({ path: file.path, name: file.basename, folder, mtime: file.stat.mtime, annotations });
+				notes.push({ path: file.path, name: file.basename, folder, mtime: file.stat.mtime, annotations, callouts });
 			});
 			await new Promise(resolve => window.setTimeout(resolve, 0));
 		}
