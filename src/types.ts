@@ -158,8 +158,10 @@ export interface ExcludedRange {
  * Which insert syntax fits at a given spot in a note. Inside an existing
  * percent mark annotation the new one has to close and reopen it, and `marker`
  * is the operator the surrounding one uses, so the halves stay well formed.
+ * Inside a callout, percent marks only render within one line.
  */
 export type InsertContext =
 	| { kind: "plain" }
 	| { kind: "fenced" }
+	| { kind: "callout" }
 	| { kind: "nested"; marker: string };

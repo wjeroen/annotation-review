@@ -6,7 +6,7 @@ const built = await esbuild.build({
 		contents: `
 			export { detectAnnotations, detectCalloutBlocks, getInsertContext, crossesBlocks } from "./src/detect";
 			export { computeMutation, computeLinkedMutation, computeAddReply, computeAuthorEdit, computeSpanReplace, computeRemoval, noteOf } from "./src/actions";
-			export { composeComment, composeDelete, composeReplace, composeInsert, composePointComment, openReply, replyEntry } from "./src/compose";
+			export { composeComment, composeDelete, composeReplace, composeInsert, composePointComment, openReply, replyEntry, wrapperAt } from "./src/compose";
 			export { linkPieces } from "./src/links";
 			export { compactDate, fullDate, parseTime, formatTime } from "./src/dates";
 			export { orderNotes, orderCards, newestTime, orderCalloutNotes } from "./src/order";
@@ -43,6 +43,7 @@ const {
 	composeDelete,
 	composeReplace,
 	composeInsert,
+	wrapperAt,
 	composePointComment,
 	openReply,
 	replyEntry,
@@ -397,6 +398,14 @@ check("inside a deletion", getInsertContext(ctx, ctx.indexOf("gone")), { kind: "
 check("inside a replacement there is nothing to reopen", getInsertContext(ctx, ctx.indexOf("old")), { kind: "nested", marker: "" });
 const held = "%%++a `%%` b++%%";
 check("inside an insert holding a backticked %%", getInsertContext(held, held.indexOf("b++")), { kind: "nested", marker: "++" });
+
+const inCallout = "> [!j]\n> First line.\n> Second line.\n\nAfter.";
+check("inside a callout", getInsertContext(inCallout, inCallout.indexOf("First")), { kind: "callout" });
+check("after it", getInsertContext(inCallout, inCallout.indexOf("After")), PLAIN);
+check("percent marks hold in a callout on one line", wrapperAt("percent", "brace", { kind: "callout" }, "line"), "percent");
+check("and give way over several lines", wrapperAt("percent", "brace", { kind: "callout" }, "First line.\n> Second"), "brace");
+check("an insertion over several lines in a callout gets braces", composeInsert("a\n> b", "", { kind: "callout" }, "percent", "brace").text, "{++a\n> b++}");
+check("other wrappers stay as chosen", wrapperAt("highlight", "brace", FENCED, "x"), "highlight");
 
 console.log("\n=== What the editor commands write is read back correctly ===");
 /** Types `typed` at the caret position the command would have left. */

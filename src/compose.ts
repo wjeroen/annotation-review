@@ -28,6 +28,18 @@ function wrap(wrapper: Wrapper, inner: string): string {
 	return OPEN[wrapper] + inner + CLOSE[wrapper];
 }
 
+/**
+ * The wrapper a command writes for `selected` at a spot. Percent marks give
+ * way to the fallback inside a fenced block, where they do not render, and
+ * inside a callout when the text runs over several lines, where Obsidian
+ * shows them as raw text.
+ */
+export function wrapperAt(chosen: Wrapper, fallback: Wrapper, context: InsertContext, selected: string): Wrapper {
+	if (chosen !== "percent") return chosen;
+	if (context.kind === "fenced" || (context.kind === "callout" && selected.includes("\n"))) return fallback;
+	return chosen;
+}
+
 /** A highlight cannot run over several lines, so a selection over several lines gets braces instead. */
 function fitWrapper(wrapper: Wrapper, selected: string): Wrapper {
 	return wrapper === "highlight" && selected.includes("\n") ? "brace" : wrapper;
@@ -136,7 +148,7 @@ export function composeInsert(selected: string, author: string, context: InsertC
 		head = `${context.marker}%%%%++${authorPrefix(author, "percent", stamp)}`;
 		tail = `++%%%%${context.marker}`;
 	} else {
-		const w = fitWrapper(context.kind === "fenced" && wrapper === "percent" ? fallback : wrapper, selected);
+		const w = fitWrapper(wrapperAt(wrapper, fallback, context, selected), selected);
 		head = `${OPEN[w]}++${authorPrefix(author, w, stamp)}`;
 		tail = `++${CLOSE[w]}`;
 	}

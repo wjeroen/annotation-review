@@ -49,7 +49,7 @@ export interface AnnotationReviewSettings {
 	wrappers: Record<AnnotationType, Wrapper>;
 	/** A comment on a spot has two choices: Obsidian never opens a highlight that starts with >. */
 	pointCommentWrapper: "brace" | "percent";
-	/** Stands in for percent marks inside fenced blocks, where they do not render. */
+	/** Stands in for percent marks inside fenced blocks, and in a callout over several lines, where they do not render. */
 	fencedFallback: "brace" | "highlight";
 	/** How replies are written when an annotation has none yet. */
 	channel: MetaChannel;
@@ -220,7 +220,7 @@ export class AnnotationReviewSettingTab extends PluginSettingTab {
 
 		fenced = new Setting(containerEl)
 			.setName("Inside fenced blocks")
-			.setDesc("Percent marks do not render there, so this stands in for them.")
+			.setDesc("Percent marks do not render there, or in a callout over several lines, so this stands in for them.")
 			.setDisabled(!anyPercent());
 		addDropdown(fenced, { brace: WRAPPER_LABELS.brace, highlight: WRAPPER_LABELS.highlight }, settings.fencedFallback, async value => {
 			settings.fencedFallback = value as "brace" | "highlight";

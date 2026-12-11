@@ -45,7 +45,7 @@ Wrap the selected text with no operator inside. That only marks the selection, s
 
 With author:
 
-- {==This is a test==}{>>{"author":"Claude"}@@What is it a test of?<<}
+- {==This is a test==}{>>{"author":"Grok"}@@What is it a test of?<<}
 - ==This is a test==^[[ChatGPT] What is it a test of?]
 - %%This is a test%%^[[Gemini] What is it a test of?]
 
@@ -58,7 +58,7 @@ No author:
 
 Nothing selected. The `>>` operator, with the author inside like any other operation:
 
-- This is a test. {>>{"author":"Claude"}@@Consider a transition here.<<}
+- This is a test. {>>{"author":"Grok"}@@Consider a transition here.<<}
 - This is a test. %%>>[Gemini]@@Consider a transition here.<<%%
 
 No author:
@@ -88,13 +88,13 @@ No author, no reply:
 
 With author:
 
-- This is {--{"author":"Claude"}@@is --}a test.
+- This is {--{"author":"Grok"}@@is --}a test.
 - This is ==--[ChatGPT]@@is --==a test.
 - This is %%--[Gemini]@@is --%%a test.
 
 With author and a reply giving the reason:
 
-- This is {--{"author":"Claude"}@@is --}{>>{"author":"Claude"}@@The word is repeated.<<}a test.
+- This is {--{"author":"Grok"}@@is --}{>>{"author":"Grok"}@@The word is repeated.<<}a test.
 - This is ==--[ChatGPT]@@is --==^[[ChatGPT] The word is repeated.]a test.
 - This is %%--[Gemini]@@is --%%^[[Gemini] The word is repeated.]a test.
 
@@ -116,13 +116,13 @@ No author, no reply:
 
 With author:
 
-- This {~~{"author":"Claude"}@@isn't~>is~~} a test.
+- This {~~{"author":"Grok"}@@isn't~>is~~} a test.
 - This ==~~[ChatGPT]@@isn't~>is~~== a test.
 - This %%~~[Gemini]@@isn't~>is~~%% a test.
 
 With author and a reply giving the reason:
 
-- This {~~{"author":"Claude"}@@isn't~>is~~}{>>{"author":"Claude"}@@Wrong, this is in fact a test.<<} a test.
+- This {~~{"author":"Grok"}@@isn't~>is~~}{>>{"author":"Grok"}@@Wrong, this is in fact a test.<<} a test.
 - This ==~~[ChatGPT]@@isn't~>is~~==^[[ChatGPT] Wrong, this is in fact a test.] a test.
 - This %%~~[Gemini]@@isn't~>is~~%%^[[Gemini] Wrong, this is in fact a test.] a test.
 
@@ -138,33 +138,33 @@ No author, no reply:
 
 With author:
 
-- This {++{"author":"Claude"}@@is ++}a test.
+- This {++{"author":"Grok"}@@is ++}a test.
 - This ==++[ChatGPT]@@is ++==a test.
 - This %%++[Gemini]@@is ++%%a test.
 
 With author and a reply giving the reason:
 
-- This {++{"author":"Claude"}@@is ++}{>>{"author":"Claude"}@@The word was missing.<<}a test.
+- This {++{"author":"Grok"}@@is ++}{>>{"author":"Grok"}@@The word was missing.<<}a test.
 - This ==++[ChatGPT]@@is ++==^[[ChatGPT] The word was missing.]a test.
 - This %%++[Gemini]@@is ++%%^[[Gemini] The word was missing.]a test.
 
 Braces nest, so an insertion inside an insertion works there:
 
-- {++{"author":"Claude"}@@I went to my grandma's house. {++{"author":"ChatGPT"}@@She has been living there for over 5 decades. ++}She's been thinking of moving out.++}
+- {++{"author":"Grok"}@@I went to my grandma's house. {++{"author":"ChatGPT"}@@She has been living there for over 5 decades. ++}She's been thinking of moving out.++}
 
 Highlights and percent marks cannot nest. To insert inside text that is already inside percent marks, close and reopen them, operator included. This reads as three insertions in a row:
 
-- %%++[Claude]@@I went to my grandma's house. ++%%%%++[ChatGPT]@@She has been living there for over 5 decades. ++%%%%++[Claude]@@She's been thinking of moving out.++%%
+- %%++[Grok]@@I went to my grandma's house. ++%%%%++[ChatGPT]@@She has been living there for over 5 decades. ++%%%%++[Grok]@@She's been thinking of moving out.++%%
 
 With highlights, two pairs of equal signs touching each other do not render properly in Obsidian. So pay special attention to spaces. Here, the spacing renders exactly as the above two examples:
 
-- ==++[Claude]@@I went to my grandma's house.++== ==++[ChatGPT]@@She has been living there for over 5 decades.++== ==++[Claude]@@She's been thinking of moving out.++==
+- ==++[Grok]@@I went to my grandma's house.++== ==++[ChatGPT]@@She has been living there for over 5 decades.++== ==++[Grok]@@She's been thinking of moving out.++==
 
 ## Replies
 
 Replies follow one another with no space in between, and there can be any number of them:
 
-- The old plan was ==--[Claude]@@to launch in Q1--==^[[Claude] Timeline slipped.]^[[Alex] Q1 still works if we cut scope.]^[[Claude] Fair, restoring the reasoning below.] and that's final.
+- The old plan was ==--[Grok]@@to launch in Q1--==^[[Grok] Timeline slipped.]^[[Alex] Q1 still works if we cut scope.]^[[Grok] Fair, restoring the reasoning below.] and that's final.
 - This is a test. %%>>[Alex]@@Consider a transition here.<<%%^[[Jack] Seems like a poor moment for a transition.]^[[Alex] You're right.]
 
 Plain CriticMarkup:
@@ -205,9 +205,9 @@ Only changes carry links: deletions, insertions and replacements. A comment is n
 
 Say in a reply why the parts belong together, so the reader knows what they are deciding on.
 
-## Admonitions and fenced blocks
+## Admonitions, callouts and fenced blocks
 
-The plugin has a sidebar that displays all the annotations. It also has a second tab that displays admonitions. Admonitions are fenced blocks starting with `ad-`. With the Admonition plugin, users can create their own types of admonitions per author. This is a great way to leave general comments in a document not specific to a single line or paragraph, for example this general comment by Gemini:
+The plugin has a sidebar that displays all the annotations. It also has a Callouts tab that displays callouts and admonitions. Admonitions are fenced blocks starting with `ad-`. With the Admonition plugin, users can create their own types of admonitions per author. This is a great way to leave general comments in a document not specific to a single line or paragraph, for example this general comment by Gemini:
 
 ```ad-gemini
 General comments.
@@ -220,13 +220,15 @@ Admonitions are the only fenced blocks the plugin scans for annotations, because
 ```ad-info
 Subject: Greeting
 
-- This is {--{"author":"Claude"}@@is --}{>>{"author":"Claude"}@@The word is repeated.<<}a test.
+- This is {--{"author":"Grok"}@@is --}{>>{"author":"Grok"}@@The word is repeated.<<}a test.
 - This ==++[ChatGPT]@@is ++==a test.
 - ==Hello, this is highlighted text.==^[[Alex] This is a comment.]
-- This {~~{"author":"Claude"}@@isn't~>is~~}^[[Claude] Wrong, this is in fact a test.] a test.
+- This {~~{"author":"Grok"}@@isn't~>is~~}^[[Grok] Wrong, this is in fact a test.] a test.
 ```
 
 An annotation inside any other fenced block, a python one for instance, is ignored completely by the plugin, and so is anything between backticks.
+
+Annotations also work inside callouts, `> [!type]`. Percent marks work there only within one line. To add or remove a line, put its `> ` inside the marks.
 
 ## Formatting remarks
 

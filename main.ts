@@ -4,7 +4,7 @@ import { detectAnnotations, detectCalloutBlocks, getInsertContext } from "./src/
 import { computeAddReply, computeAuthorEdit, computeLinkedMutation, computeMutation, computeRemoval, computeSpanReplace, AnnotationAction, MutationResult } from "./src/actions";
 import { Annotation, AnnotationType, Authored, CalloutBlock, NoteAnnotations, Wrapper } from "./src/types";
 import { AuthorModal, AnnotationTypePicker } from "./src/modals";
-import { Composed, composeComment, composeDelete, composeInsert, composePointComment, composeReplace, openReply } from "./src/compose";
+import { Composed, wrapperAt, composeComment, composeDelete, composeInsert, composePointComment, composeReplace, openReply } from "./src/compose";
 import { AnnotationReviewView, VIEW_TYPE_ANNOTATION_REVIEW } from "./src/view";
 import { AnnotationReviewSettings, AnnotationReviewSettingTab, DEFAULT_SETTINGS } from "./src/settings";
 import { editorExtensions } from "./src/editor";
@@ -751,16 +751,15 @@ export default class AnnotationReviewPlugin extends Plugin {
 	}
 
 	/**
-	 * The chosen wrapper for an operation, unless that is percent marks inside
-	 * a fenced block, where they do not render and the fallback stands in.
-	 * Highlights and braces work everywhere, so those choices hold inside
-	 * admonitions too.
+	 * The chosen wrapper for an operation, unless percent marks would not
+	 * render there, see wrapperAt. Highlights and braces work everywhere, so
+	 * those choices hold inside admonitions and callouts too.
 	 */
 	private wrapperFor(type: AnnotationType, editor: Editor): Wrapper {
 		const chosen = this.settings.wrappers[type];
 		if (chosen !== "percent") return chosen;
 		const context = getInsertContext(editor.getValue(), editor.posToOffset(editor.getCursor("from")));
-		return context.kind === "fenced" ? this.settings.fencedFallback : chosen;
+		return wrapperAt(chosen, this.settings.fencedFallback, context, editor.getSelection());
 	}
 
 	/** The selected text with its range, which stays valid even if focus moves. */

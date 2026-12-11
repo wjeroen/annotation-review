@@ -57,7 +57,7 @@ A few rules that follow from this:
 - A commented `%%hidden span%%` shows its reply while the span stays hidden, which is the accepted cost of hiding it.
 - A bare `==highlight==` or `%%hidden text%%` is listed as a bare selection, since nothing says it is a comment, so nothing in a note goes unseen. The filter button hides those, and that choice is remembered.
 - Braces nest, because their opening and closing marks differ: `{++outer {++inner++} rest++}` is two insertions. Highlights and percent marks cannot nest. To insert inside an existing percent mark insertion, close and reopen it: `%%++A ++%%%%++X++%%%%++B++%%` is three insertions in a row, and the insert command writes this for you.
-- Percent marks do not render inside any fenced block, admonitions included, so use highlights or braces there.
+- Percent marks do not render inside any fenced block, admonitions included, so use highlights or braces there. Inside a callout they work within one line only.
 - A highlight cannot cross a blank line, but braces and percent marks can, which is the only way to insert or delete a paragraph break: `{++\n\n++}`.
 - Nothing inside backticks is a delimiter, and neither is the line of equals signs under a heading. An annotation may hold backticks: `` ==--a `==` b--== `` deletes the text with its backticked marks, and a `~>` inside backticks never splits a replacement. An annotation written inside backticks is text, so it is never listed and never acted on. Links, HTML comments and the text of a reply are stepped over the same way.
 - An HTML comment, `<!-- note -->`, is listed as a bare selection whose text is the note, so the filter hides it along with the others. Nothing inside it is read, no operator, no author and no annotation, since an HTML comment is how text is switched off. It takes no comments: its card has no Comment button, the Comment command does nothing inside it, and a footnote or `{>>...<<}` right after it is what it would be on its own. Dismissing it removes the comment with its text, since that text is the note. One holding only spaces, `<!-- -->`, is the usual way to keep two lists apart and is left alone. In the editor it keeps the look Obsidian gives it.
@@ -85,7 +85,7 @@ A comment, a reason and a reply are the same thing in different places, so one c
 
 The right click menu always shows Comment, except inside an HTML comment, named Reply when the caret is inside an annotation that already has a comment or a reply. On a bare selection it stays Comment. Delete and Replace appear when text is selected outside any annotation, Insert whenever the caret is outside one, with or without a selection. All of them sit under their own divider.
 
-Which wrapper each operation writes is a setting, per operation. A highlight cannot run over several lines, so a selection over several lines gets braces instead. Percent marks do not render inside fenced blocks, so a fallback wrapper stands in for them there, and inside an existing percent mark annotation the insert command writes the close-and-reopen form.
+Which wrapper each operation writes is a setting, per operation. A highlight cannot run over several lines, so a selection over several lines gets braces instead. Percent marks do not render inside fenced blocks, and inside a callout they show as raw text when they run over several lines, so a fallback wrapper stands in for them there. Inside an existing percent mark annotation the insert command writes the close-and-reopen form.
 
 ## In the editor
 
@@ -136,7 +136,7 @@ The defaults are CriticMarkup braces for every annotation, with footnote replies
 
 - **Author**: written inside every new annotation and at the start of every reply.
 - **Wrappers**: braces, highlight, or percent marks, chosen separately for comments on a selection, deletions, replacements and insertions. Comments on a spot choose between braces and percent marks, since Obsidian cannot draw one as a highlight.
-- **Inside fenced blocks**: braces or highlight, standing in for percent marks where they do not render. Greyed out while no operation uses percent marks.
+- **Inside fenced blocks**: braces or highlight, standing in for percent marks where they do not render: in fenced blocks, and in a callout over several lines. Greyed out while no operation uses percent marks.
 - **Style annotations in live preview**, **Authors on changes**, **Authors on comments and replies**, **Show the diff gutter**: the parts of the editor rendering, each its own setting. Authors are shown as a colored underline, a chip, or not at all, chosen separately for changes (deletions, insertions and replacements) and for comments and replies, since a line under text that is already red or green gets busy while it stays compact under a comment. All but the gutter apply to reading view as well.
 - **Replies**: footnote or CriticMarkup comment. An annotation that already has replies keeps their style.
 - **Add the time**: writes the time, in UTC, into every new annotation and comment. On by default.

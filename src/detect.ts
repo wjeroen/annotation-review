@@ -976,7 +976,8 @@ export function detectCalloutBlocks(content: string, filePath: string): CalloutB
  * wrapper. Inside an existing percent mark annotation the new insert has to
  * close and reopen it, and the surrounding operator has to be closed and
  * reopened too, or the two halves stop being well formed and the text around
- * the new insert breaks out as visible prose.
+ * the new insert breaks out as visible prose. Inside a callout they render
+ * only within one line, so the caller decides by what is selected.
  */
 export function getInsertContext(content: string, offset: number): InsertContext {
 	const fenceRanges = getFenceRanges(content);
@@ -1004,5 +1005,6 @@ export function getInsertContext(content: string, offset: number): InsertContext
 		const marker = body.type === "insert" ? "++" : body.type === "delete" ? "--" : "";
 		return { kind: "nested", marker };
 	}
+	if (detectCalloutBlocks(content, "").some(b => b.kind === "callout" && offset > b.matchStart && offset <= b.matchEnd)) return { kind: "callout" };
 	return { kind: "plain" };
 }
