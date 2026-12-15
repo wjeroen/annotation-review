@@ -39,6 +39,6 @@ These protect the user's notes, settings and releases. Everything else is explai
 ## Keeping docs current
 
 - `README.md` for anything user facing.
-- `TODO.md` for tasks only, one line each.
+- The repo's TODO note (`~/obsidian-vault/Repos/annotation-review/TODO.md`) for tasks only, one line each.
 - `ARCHITECTURE.md` for structure, design decisions and pitfalls. This file holds rules only.
 - Not the skill.
