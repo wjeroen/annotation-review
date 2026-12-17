@@ -43,6 +43,8 @@ const annotationsField = StateField.define<Annotation[]>({
 
 const hide = Decoration.replace({});
 const mark = (cls: string) => Decoration.mark({ class: cls });
+/** Takes Obsidian's strikethrough off text that is not being deleted. */
+const unstrike = mark("arv-unstrike");
 const authorLine = (author: string, colors: AuthorColors) =>
 	Decoration.mark({
 		class: "arv-author",
@@ -186,6 +188,19 @@ function buildDecorations(state: EditorState, settings: EditorRenderSettings): D
 				if (annotations.some(m => within(n, m) && within(m, a))) continue;
 				const widget = new ChipWidget(a.author, settings.authorColors);
 				ranges.push(Decoration.widget({ widget, side: 1 }).range(n.matchEnd));
+			}
+		}
+		// Obsidian strikes everything between the `~~` marks of a replacement,
+		// while only the old text goes. The author label, shown while the
+		// caret is inside, loses the line. Across a blank line or a new list
+		// item Obsidian's strikethrough stops at the break, so it reads the
+		// closing `~~` as an opening one and strikes the replies and the rest
+		// of that line. Those lose the line too.
+		if (a.type === "replace") {
+			if (a.authorSpan) add(a.authorSpan, unstrike);
+			if (a.replacementSpan && crossesBlocks(a.fullMatch.slice(0, a.wrapperLength))) {
+				const lineEnd = Math.max(state.doc.lineAt(a.matchEnd).to, a.matchEnd);
+				add({ start: a.replacementSpan.end, end: lineEnd - base }, unstrike);
 			}
 		}
 		// A footnote reply's line runs over its square brackets, not the ^, so

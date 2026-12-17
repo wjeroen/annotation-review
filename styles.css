@@ -683,15 +683,19 @@
 }
 
 /* A replacement in braces is also, to Obsidian, a strikethrough. Only ours
-   loses the line; a genuine ~~strikethrough~~ keeps it. Obsidian puts its
+   loses the line, and a genuine ~~strikethrough~~ keeps it. Obsidian puts its
    class on a span that wraps ours, and a text decoration flows down from a
-   parent, so the parent is what has to lose it, found through :has(). */
+   parent, so the parent is what has to lose it, found through :has().
+   arv-unstrike marks the author label of a replacement, and the replies after
+   one that runs over a blank line, which Obsidian strikes as well. */
 .cm-strikethrough:has(.arv-del),
 .cm-strikethrough:has(.arv-ins),
 .cm-strikethrough:has(.arv-chip),
+.cm-strikethrough:has(.arv-unstrike),
 .cm-strikethrough.arv-del,
 .cm-strikethrough.arv-ins,
-.cm-strikethrough.arv-chip {
+.cm-strikethrough.arv-chip,
+.cm-strikethrough.arv-unstrike {
 	text-decoration-line: none !important;
 }
 
