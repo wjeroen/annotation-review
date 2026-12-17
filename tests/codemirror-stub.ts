@@ -4,6 +4,7 @@
 export const EditorView = {
 	updateListener: { of: (listener: unknown) => listener },
 	decorations: { from: (field: unknown) => field },
+	domEventHandlers: (handlers: unknown) => handlers,
 	scrollIntoView: (pos: unknown) => pos
 };
 export class WidgetType {}
@@ -20,6 +21,9 @@ export function gutter() {
 }
 export const StateField = {
 	define: (spec: unknown) => spec
+};
+export const Prec = {
+	highest: (extension: unknown) => extension
 };
 export type Extension = unknown;
 export type Range<T> = T;

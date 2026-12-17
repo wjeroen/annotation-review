@@ -1,4 +1,4 @@
-import { EditorState, Extension, Range, StateField } from "@codemirror/state";
+import { EditorState, Extension, Prec, Range, StateField } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, GutterMarker, WidgetType, gutter } from "@codemirror/view";
 import { editorLivePreviewField } from "obsidian";
 import { crossesBlocks, detectAnnotations, markedRange } from "./detect";
@@ -368,9 +368,34 @@ function diffGutter(settings: EditorRenderSettings) {
 	});
 }
 
+/**
+ * A letter typed over a selection of several lines. The browser joins the
+ * lines in the page itself, and CodeMirror reads the change back from the
+ * page, where hidden text has no characters. So text hidden on the last
+ * selected line was deleted along with the selection: the opening marks of
+ * the next annotation, and even with the styling off Obsidian's own hidden
+ * `]%%`. The letter is written here instead, the way CodeMirror writes it,
+ * input handlers first, so the page never edits the note on its own.
+ */
+const typeOverLines = Prec.highest(
+	EditorView.domEventHandlers({
+		beforeinput(event, view) {
+			if (event.inputType !== "insertText" || event.isComposing || !event.data) return false;
+			const { selection, doc } = view.state;
+			const range = selection.main;
+			if (selection.ranges.length > 1 || range.empty || doc.lineAt(range.from).number === doc.lineAt(range.to).number) return false;
+			event.preventDefault();
+			const text = event.data;
+			const insert = () => view.state.update(view.state.replaceSelection(text), { userEvent: "input.type", scrollIntoView: true });
+			if (!view.state.facet(EditorView.inputHandler).some(h => h(view, range.from, range.to, text, insert))) view.dispatch(insert());
+			return true;
+		}
+	})
+);
+
 /** The editor extensions for the current settings. Rebuilt when they change. */
 export function editorExtensions(settings: EditorRenderSettings): Extension[] {
-	const extensions: Extension[] = [annotationsField, decorationsField(settings)];
+	const extensions: Extension[] = [annotationsField, decorationsField(settings), typeOverLines];
 	if (settings.showGutter) extensions.push(diffGutter(settings));
 	return extensions;
 }
