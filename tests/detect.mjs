@@ -4,7 +4,7 @@ import { builtinModules } from "node:module";
 const built = await esbuild.build({
 	stdin: {
 		contents: `
-			export { detectAnnotations, detectCalloutBlocks, getInsertContext, crossesBlocks } from "./src/detect";
+			export { detectAnnotations, detectCalloutBlocks, getInsertContext, crossesBlocks, markedRange } from "./src/detect";
 			export { computeMutation, computeLinkedMutation, computeAddReply, computeAuthorEdit, computeSpanReplace, computeRemoval, noteOf } from "./src/actions";
 			export { composeComment, composeDelete, composeReplace, composeInsert, composePointComment, openReply, replyEntry, wrapperAt } from "./src/compose";
 			export { linkPieces } from "./src/links";
@@ -32,6 +32,7 @@ const {
 	detectCalloutBlocks,
 	getInsertContext,
 	crossesBlocks,
+	markedRange,
 	computeMutation,
 	computeLinkedMutation,
 	computeAddReply,
@@ -607,6 +608,24 @@ const calloutNote = (name, count, mtime) => ({ note: { name, mtime }, visible: A
 const calloutNotes = [calloutNote("few", 1, 300), calloutNote("many", 3, 100), calloutNote("tie", 1, 200)];
 check("most callouts first, a tie to the last saved", orderCalloutNotes(calloutNotes, "count").map(e => e.note.name), ["many", "few", "tie"]);
 check("or the last saved first", orderCalloutNotes(calloutNotes, "saved").map(e => e.note.name), ["few", "tie", "many"]);
+
+console.log("\n=== The gutter marks what shows ===");
+// The first and last line the gutter marks for each annotation, counted from 1.
+const lineOf = (doc, offset) => doc.slice(0, offset).split("\n").length;
+const marks = doc => all(doc).filter(a => !a.isPlain).map(a => {
+	const r = markedRange(a);
+	return [lineOf(doc, r.from), lineOf(doc, r.to)];
+});
+const A = `{"author":"X"}@@`;
+check("a new callout after a bullet starts at the callout, not the bullet",
+	marks(`- A bullet.\n\t- A nested bullet.{++${A}\n\n>[!j] \n> Conclusion.\n> More.\n++}\n- Next.`), [[4, 6]]);
+check("a new callout after a callout leaves the first one alone",
+	marks(`> [!quote] Stays\n> Plain.{++${A}\n\n> [!quote] New\n> Inserted.++}^[[X] Why.]`), [[4, 5]]);
+check("the same in percent marks", marks(`> [!quote] Stays\n> Plain.%%++[X]@@\n\n> [!quote] New\n> Inserted.++%%^[[X] Why.]`), [[4, 5]]);
+check("a blank line inside an insertion stays marked", marks(`Text.{++${A}First.\n\nSecond.++}`), [[1, 3]]);
+check("a deletion ending in line breaks stops at its text", marks(`{--Gone.\n\n--}Kept.`), [[1, 1]]);
+check("an insertion of line breaks only keeps its whole match", marks(`Text{++\n\n++} more.`), [[1, 3]]);
+check("an insertion on one line is unchanged", marks(`This {++is ++}a test.`), [[1, 1]]);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

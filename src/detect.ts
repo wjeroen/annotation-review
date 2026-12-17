@@ -325,6 +325,25 @@ export function crossesBlocks(text: string): boolean {
 }
 
 /**
+ * The part of an annotation the gutter marks, absolute in the note: from its
+ * first visible character to its last. Line breaks and spaces at either end
+ * do not count, so a new callout written after a bullet, with its opening
+ * marks at the end of the bullet, starts its line at the callout. An
+ * annotation that holds nothing but line breaks keeps its whole match.
+ */
+export function markedRange(a: Annotation): { from: number; to: number } {
+	const spans = [a.originalSpan, a.replacementSpan, a.bodySpan, a.commentSpan].filter((s): s is TextSpan => !!s);
+	if (spans.length > 0) {
+		let from = Math.min(...spans.map(s => s.start));
+		let to = Math.max(...spans.map(s => s.end));
+		while (from < to && /\s/.test(a.fullMatch[from])) from++;
+		while (to > from && /\s/.test(a.fullMatch[to - 1])) to--;
+		if (from < to) return { from: a.matchStart + from, to: a.matchStart + to };
+	}
+	return { from: a.matchStart, to: a.matchEnd };
+}
+
+/**
  * A line of equals signs under a line of text: the underline of a heading.
  * Its signs are never highlight marks.
  */

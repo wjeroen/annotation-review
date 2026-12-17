@@ -1,7 +1,7 @@
 import { EditorState, Extension, Range, StateField } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, GutterMarker, WidgetType, gutter } from "@codemirror/view";
 import { editorLivePreviewField } from "obsidian";
-import { crossesBlocks, detectAnnotations } from "./detect";
+import { crossesBlocks, detectAnnotations, markedRange } from "./detect";
 import { Annotation, Authored, TextSpan } from "./types";
 import { AuthorColors, applyChipColor, authorColor, chipStyle } from "./authors";
 import { AuthorStyle } from "./settings";
@@ -242,17 +242,28 @@ const GUTTER_COLOR: Record<string, string> = {
 	comment: "var(--arv-gutter-comment)"
 };
 
+/** Each annotation's marked range, worked out once per parse, since the gutter asks for every line. */
+const marked = new WeakMap<Annotation, { from: number; to: number }>();
+function markedOf(a: Annotation) {
+	let range = marked.get(a);
+	if (!range) marked.set(a, (range = markedRange(a)));
+	return range;
+}
+
 /**
  * What happens on the line, in the order it appears, each thing once. A
  * replacement takes text away and puts text back, so it counts as both. A
  * bare selection is not a change and not known to be a comment, so it counts
  * for nothing. A comment on a change is a reply rather than an annotation of
- * its own, so it never reaches this at all.
+ * its own, so it never reaches this at all. Only the visible part of an
+ * annotation counts, so its hidden marks on the line above do not.
  */
 function kindsOn(state: EditorState, from: number, to: number): string[] {
 	const kinds: string[] = [];
 	for (const a of state.field(annotationsField)) {
-		if (a.isPlain || a.matchEnd < from || a.matchStart > to) continue;
+		if (a.isPlain) continue;
+		const range = markedOf(a);
+		if (range.to <= from || range.from > to) continue;
 		for (const kind of a.type === "replace" ? ["delete", "insert"] : [a.type]) {
 			if (!kinds.includes(kind)) kinds.push(kind);
 		}
@@ -313,9 +324,10 @@ function marker(kinds: string[], joined: boolean, band: number, between: number)
 }
 
 /**
- * A line down the left edge of every line an annotation touches, in the
- * colors of what happens there, right aligned so lines of one, two or three
- * colors all end against the text.
+ * A line down the left edge of every line that shows part of an annotation,
+ * in the colors of what happens there, right aligned so lines of one, two or
+ * three colors all end against the text. A callout drawn in live preview is
+ * one block to CodeMirror, so a change in it marks the whole box.
  *
  * CodeMirror gives each gutter element the height of its own line and turns
  * whatever sits between two lines into a margin on the next one, which broke
