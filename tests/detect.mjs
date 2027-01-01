@@ -554,6 +554,19 @@ check("the comment reads back as one span", (a => [a.type, a.wrapper, a.original
 check("a new list item, heading, quote or paragraph is another block", ["a\n- b", "a\n1. b", "a\n# b", "a\n> b", "a\n\nb"].map(crossesBlocks), [true, true, true, true, true]);
 check("a line break inside one paragraph is not", ["a\nb", "a\n  more"].map(crossesBlocks), [false, false]);
 
+console.log("\n=== A == counts only against the text it marks ===");
+const highlights = doc => all(doc).map(a => a.originalText);
+check("loose signs in running text are text", ["a == b and c == d", "if x === y then z === w", "a == b", "- a == b\n- c == d"].map(highlights), [[], [], [], []]);
+check("and do not touch a real highlight", ["a == b ==real== c", "a ==real== b == c", "a == ==real== b", "==a == b=="].map(highlights), [["real"], ["real"], ["real"], ["a == b"]]);
+check("an opening mark without a partner gives way to the next one", ["use ==x and ==real== y", "- use ==x\n- ==real== y"].map(highlights), [["real"], ["real"]]);
+check("a highlight inside a word still counts", highlights("a==b==c"), ["b"]);
+check("code without spaces is read as Obsidian reads it", highlights("a==b and c==d"), ["b and c"]);
+check("a comment right after the marks proves them, a space before them or not", all("==I have time, ==^[[J] No.] and ==so ==.").map(a => [a.originalText, a.replies.length]), [["I have time, ", 1]]);
+check("spaces against the operator marks still count", shape(one("==++ added ++==")), ["insert", null, "", " added ", null, []]);
+check("percent marks may have spaces inside", highlights("x %% hidden %% y"), [" hidden "]);
+check("a comment on a selection with spaces around it keeps them outside the highlight", composeComment(" word ", "", "highlight", "footnote"), { text: " ==word==^[] ", cursor: 11 });
+check("other wrappers keep them inside", ["brace", "percent"].map(w => composeComment(" word ", "", w, "footnote").text), ["{== word ==}^[]", "%% word %%^[]"]);
+
 console.log("\n=== A line of equals signs under a title is a heading ===");
 // Markdown reads a line of equals signs under a line of text as the underline
 // of a heading, so Obsidian never shows a highlight there. Its == marks pair

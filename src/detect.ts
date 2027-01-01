@@ -362,10 +362,8 @@ export function marksOverBlocks(text: string, annotations: Annotation[]): { noHi
 			}
 		}
 		const bracedSpan = a.wrapper === "brace" && a.type === "comment" && !a.isPoint;
-		// Two stray == in two list items pair up too. Only marks that sit
-		// against their text are a highlight, as Obsidian reads them.
-		const drawn = bracedSpan || (a.wrapper === "highlight" && /^==(?![\s>])[\s\S]*\S==$/.test(a.fullMatch.slice(0, a.wrapperLength)));
-		if (!drawn) continue;
+		// Obsidian opens no highlight on a `>`.
+		if (!bracedSpan && (a.wrapper !== "highlight" || a.fullMatch.startsWith("==>"))) continue;
 		if (overBlocks) noHighlight.push({ start: a.matchStart, end: paragraphEnd(wrapperEnd) });
 		// From `==` to `==`, as Obsidian draws it, so without the braces. Never
 		// inside another one, or the two yellows would stack.
@@ -617,12 +615,28 @@ interface WrappedScan {
 }
 
 /**
+ * What the `==` at `at` can do. It counts only against the text it marks, as
+ * in Obsidian: it opens when text follows and closes when text comes before,
+ * so the signs of `a == b` do neither. A longer run, as in `a === b`, is one
+ * sign. A space before the closing marks is fine when a reply comes right
+ * after them, since then it is surely a comment.
+ */
+function equalsAt(content: string, at: number): { end: number; opens: boolean; closes: boolean } {
+	let end = at + 2;
+	while (content[end] === "=") end++;
+	const isText = (c: string | undefined) => c !== undefined && /\S/.test(c);
+	const replied = content.startsWith("^[", end) || content.startsWith("{>>", end);
+	return { end, opens: isText(content[end]), closes: isText(content[at - 1]) || replied };
+}
+
+/**
  * Finds the closing marks for a highlight or percent mark, walking forward
  * from `from` and stepping over every excluded range whole, the way scanBrace
  * does. So a backticked `==` inside a highlight is never taken for its end,
  * and a `~>` inside backticks is never taken for the split of a replacement.
  * The arrow is looked for from `splitFrom`, after the operator marks, and
- * only outside those ranges.
+ * only outside those ranges. A loose `==` is stepped over, and one that only
+ * opens ends the search, since the real pair starts there.
  */
 function scanWrapped(content: string, from: number, splitFrom: number, closer: string, excluded: ExcludedRange[]): WrappedScan | null {
 	let split: number | undefined;
@@ -633,7 +647,13 @@ function scanWrapped(content: string, from: number, splitFrom: number, closer: s
 			i = skip.end;
 			continue;
 		}
-		if (content.startsWith(closer, i)) return { closeStart: i, split };
+		if (content.startsWith(closer, i)) {
+			const sign = closer === "==" ? equalsAt(content, i) : null;
+			if (!sign || sign.closes) return { closeStart: i, split };
+			if (sign.opens) return null;
+			i = sign.end;
+			continue;
+		}
 		if (split === undefined && i >= splitFrom && content.startsWith("~>", i)) {
 			split = i;
 			i += 2;
@@ -669,6 +689,11 @@ function findWrapped(content: string, from: number, mark: "==" | "%%", excluded:
 		const skip = rangeAt(pos, excluded);
 		if (skip) {
 			pos = skip.end;
+			continue;
+		}
+		const sign = mark === "==" ? equalsAt(content, pos) : null;
+		if (sign && !sign.opens) {
+			pos = sign.end;
 			continue;
 		}
 		let delim = 4;

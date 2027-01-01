@@ -55,6 +55,7 @@ A few rules that follow from this:
 - A comment on a span needs no author inside the wrapper: the span was written by whoever wrote the note, and the person commenting signs their reply.
 - `>>` is an operator like the others, so a comment on a spot is `{>>note<<}` or `%%>>note<<%%`. Not `==>>note<<==`: Obsidian never opens a highlight that starts with `>`, so that form cannot render, and the plugin does not read it. A `{>>...<<}` directly after another annotation is a reply to it instead.
 - A commented `%%hidden span%%` shows its reply while the span stays hidden, which is the accepted cost of hiding it.
+- A `==` counts only when it touches the text it marks, as in Obsidian, so `a == b` is ordinary text.
 - A bare `==highlight==` or `%%hidden text%%` is listed as a bare selection, since nothing says it is a comment, so nothing in a note goes unseen. The filter button hides those, and that choice is remembered.
 - Braces nest, because their opening and closing marks differ: `{++outer {++inner++} rest++}` is two insertions. Highlights and percent marks cannot nest. To insert inside an existing percent mark insertion, close and reopen it: `%%++A ++%%%%++X++%%%%++B++%%` is three insertions in a row, and the insert command writes this for you.
 - Percent marks do not render inside any fenced block, admonitions included, so use highlights or braces there. Inside a callout they work within one line only.

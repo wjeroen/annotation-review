@@ -109,12 +109,19 @@ export function openReply(author: string, channel: MetaChannel, stamp?: Stamp): 
  * author, since it was written by whoever wrote the note. With braces the
  * span is marked as `{==text==}`, CriticMarkup's own form, since bare braces
  * mean nothing. With percent marks the span is hidden and the reply shows,
- * which is the accepted cost.
+ * which is the accepted cost. A `==` counts only against its text, so spaces
+ * around the selection stay outside a highlight, and a selection of nothing
+ * but spaces gets braces.
  */
 export function composeComment(selected: string, author: string, chosen: Wrapper, channel: MetaChannel, stamp?: Stamp): Composed {
-	const wrapper = fitWrapper(chosen, selected);
-	const body = wrapper === "brace" ? `{==${selected}==}` : wrap(wrapper, selected);
+	const wrapper = selected.trim() ? fitWrapper(chosen, selected) : chosen === "highlight" ? "brace" : chosen;
 	const reply = openReply(author, channel, stamp);
+	if (wrapper === "highlight") {
+		const [, before, word, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(selected)!;
+		const head = before + wrap(wrapper, word);
+		return { text: head + reply.text + after, cursor: head.length + reply.cursor };
+	}
+	const body = wrapper === "brace" ? `{==${selected}==}` : wrap(wrapper, selected);
 	return { text: body + reply.text, cursor: body.length + reply.cursor };
 }
 

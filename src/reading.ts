@@ -188,8 +188,8 @@ const styleFor = (opener: string) => (opener === "{>>" || opener === "{==" || op
 /**
  * A highlight typed over several list items. Obsidian made a <mark> of every
  * `==` pair inside one item, so a mark still in the text belongs to a pair
- * that runs on, or to none. The marks count only against their text, as in
- * `marksOverBlocks`, so `a == b` in two items is left alone. The HTML does not
+ * that runs on, or to none. The marks count only against their text, as in the
+ * parser, so `a == b` in two items is left alone. The HTML does not
  * tell which items have a blank line between them, where the parser pairs no
  * highlight, so one over such a line is drawn here too.
  */
