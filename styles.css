@@ -708,7 +708,15 @@
 	border-radius: 2px;
 }
 
-/* A {==span==} over several blocks, which Obsidian cannot highlight, in its highlight color. */
+/* Obsidian misreads the marks of a {==span==} over several blocks. arv-unhl
+   takes its highlight off up to the end of the paragraph with the closing
+   marks, and arv-hl draws it where it belongs. The color sits on Obsidian's
+   own span, which wraps ours, as with the strikethrough above. */
+.cm-highlight:has(.arv-unhl),
+.cm-highlight.arv-unhl {
+	background-color: transparent !important;
+}
+
 .arv-hl {
 	background-color: var(--highlight-background, var(--text-highlight-bg));
 	color: var(--text-normal);

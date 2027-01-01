@@ -325,6 +325,45 @@ export function crossesBlocks(text: string): boolean {
 }
 
 /**
+ * Where Obsidian draws its own highlight and strikethrough wrong, absolute in
+ * the note. Both end at a blank line or a new list item, and nowhere else. So
+ * for a `{==span==}` over several blocks Obsidian colors only the first block,
+ * reads the closing `==` as an opening one, and runs on to the end of that
+ * paragraph, where every real highlight comes out inverted. From the start of
+ * the span to there its yellow comes off, `noHighlight`, and goes back on the
+ * span and on the real highlights, `highlight`. The closing `~~` of a
+ * replacement over several blocks strikes the rest of its paragraph the same
+ * way, `noStrike`.
+ */
+export function marksOverBlocks(text: string, annotations: Annotation[]): { noHighlight: TextSpan[]; highlight: TextSpan[]; noStrike: TextSpan[] } {
+	const noHighlight: TextSpan[] = [];
+	const highlight: TextSpan[] = [];
+	const noStrike: TextSpan[] = [];
+	const paragraphEnd = (from: number) => {
+		const stop = /\n[ \t]*(?:\r?\n|(?:[-*+]|\d+[.)])[ \t])/g;
+		stop.lastIndex = from;
+		return stop.exec(text)?.index ?? text.length;
+	};
+	for (const a of annotations) {
+		const wrapperEnd = a.matchStart + a.wrapperLength;
+		const overBlocks = crossesBlocks(a.fullMatch.slice(0, a.wrapperLength));
+		if (a.type === "replace" && a.replacementSpan && overBlocks) {
+			noStrike.push({ start: a.matchStart + a.replacementSpan.end, end: paragraphEnd(wrapperEnd) });
+		}
+		const bracedSpan = a.wrapper === "brace" && a.type === "comment" && !a.isPoint;
+		if (bracedSpan && overBlocks) noHighlight.push({ start: a.matchStart, end: paragraphEnd(wrapperEnd) });
+		if (!bracedSpan && a.wrapper !== "highlight") continue;
+		// From `==` to `==`, as Obsidian draws it, so without the braces. Never
+		// inside another one, or the two yellows would stack.
+		const brace = bracedSpan ? 1 : 0;
+		const span = { start: a.matchStart + brace, end: wrapperEnd - brace };
+		const inside = (outer: TextSpan) => outer.start <= span.start && span.end <= outer.end;
+		if (noHighlight.some(inside) && !highlight.some(inside)) highlight.push(span);
+	}
+	return { noHighlight, highlight, noStrike };
+}
+
+/**
  * The part of an annotation the gutter marks, absolute in the note: from its
  * first visible character to its last. Line breaks and spaces at either end
  * do not count, so a new callout written after a bullet, with its opening

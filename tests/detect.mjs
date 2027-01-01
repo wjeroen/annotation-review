@@ -4,7 +4,7 @@ import { builtinModules } from "node:module";
 const built = await esbuild.build({
 	stdin: {
 		contents: `
-			export { detectAnnotations, detectCalloutBlocks, getInsertContext, crossesBlocks, markedRange } from "./src/detect";
+			export { detectAnnotations, detectCalloutBlocks, getInsertContext, crossesBlocks, markedRange, marksOverBlocks } from "./src/detect";
 			export { computeMutation, computeLinkedMutation, computeAddReply, computeAuthorEdit, computeSpanReplace, computeRemoval, noteOf } from "./src/actions";
 			export { composeComment, composeDelete, composeReplace, composeInsert, composePointComment, openReply, replyEntry, wrapperAt } from "./src/compose";
 			export { linkPieces } from "./src/links";
@@ -33,6 +33,7 @@ const {
 	getInsertContext,
 	crossesBlocks,
 	markedRange,
+	marksOverBlocks,
 	computeMutation,
 	computeLinkedMutation,
 	computeAddReply,
@@ -626,6 +627,27 @@ check("a blank line inside an insertion stays marked", marks(`Text.{++${A}First.
 check("a deletion ending in line breaks stops at its text", marks(`{--Gone.\n\n--}Kept.`), [[1, 1]]);
 check("an insertion of line breaks only keeps its whole match", marks(`Text{++\n\n++} more.`), [[1, 3]]);
 check("an insertion on one line is unchanged", marks(`This {++is ++}a test.`), [[1, 1]]);
+
+console.log("\n=== Marks over several blocks, which Obsidian misreads ===");
+// Obsidian ends a highlight at a blank line or a new list item, so it reads
+// the closing == of a comment over two paragraphs as an opening one. «» is
+// where its own yellow comes off, [] is where ours goes on.
+const draw = (doc, kind = "highlight") => {
+	const m = marksOverBlocks(doc, all(doc));
+	const at = (spans, open, close) => spans.flatMap(s => [[s.start, open], [s.end, close]]);
+	const marks = kind === "strike" ? at(m.noStrike, "«", "»") : [...at(m.noHighlight, "«", "»"), ...at(m.highlight, "[", "]")];
+	return marks.sort((a, b) => b[0] - a[0]).reduce((t, [i, c]) => t.slice(0, i) + c + t.slice(i), doc);
+};
+check("a comment over two paragraphs is yellow from mark to mark, and the rest of its paragraph is not",
+	draw("{==One,\ntwo\n\nthree.==}^[[J] Fan]\nFour,\nfive.\n\nSix."), "«{[==One,\ntwo\n\nthree.==]}^[[J] Fan]\nFour,\nfive.»\n\nSix.");
+check("a real highlight later in that paragraph keeps its yellow, one in the next paragraph is left to Obsidian",
+	draw("{==One\n\ntwo==} and ==real== text.\n\n==Next== one."), "«{[==One\n\ntwo==]} and [==real==] text.»\n\n==Next== one.");
+check("so does a commented span, and its braces stay plain", draw("{==One\n\ntwo==} and {==real==}^[x]"), "«{[==One\n\ntwo==]} and {[==real==]}^[x]»");
+check("a new list item ends the misread part", draw("- {==One\n- two==} tail\n- ==Next== one"), "- «{[==One\n- two==]} tail»\n- ==Next== one");
+check("a comment inside one paragraph is left to Obsidian", draw("{==One\ntwo==} tail ==real=="), "{==One\ntwo==} tail ==real==");
+check("a replacement over two paragraphs takes the strikethrough off the rest of its paragraph, not only its line",
+	draw("{~~One\n\ntwo~>three~~}^[x]\nFour.\n\nFive.", "strike"), "{~~One\n\ntwo~>three«~~}^[x]\nFour.»\n\nFive.");
+check("a replacement inside one paragraph takes off nothing", draw("{~~one~>two~~} tail", "strike"), "{~~one~>two~~} tail");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

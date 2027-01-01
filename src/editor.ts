@@ -1,7 +1,7 @@
 import { EditorState, Extension, Prec, Range, StateField } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, GutterMarker, WidgetType, gutter } from "@codemirror/view";
 import { editorLivePreviewField } from "obsidian";
-import { crossesBlocks, detectAnnotations, markedRange } from "./detect";
+import { detectAnnotations, markedRange, marksOverBlocks } from "./detect";
 import { Annotation, Authored, TextSpan } from "./types";
 import { AuthorColors, applyChipColor, authorColor, chipStyle } from "./authors";
 import { AuthorStyle } from "./settings";
@@ -18,7 +18,9 @@ import { AuthorStyle } from "./settings";
  * syntax comes back, the way Obsidian reveals its own `==` and `**`, so there
  * is never a hidden character under the caret. Source mode leaves the text
  * alone and keeps only the gutter, a line down the left edge of every changed
- * line, so the edits can still be found there.
+ * line, so the edits can still be found there. One thing is put right in both
+ * modes: the highlight and the strikethrough Obsidian misreads around an
+ * annotation over several paragraphs or list items.
  *
  * Nothing here parses on its own: the annotations come from the same parser
  * as the sidebar, which already skips code blocks, backticks and links, so
@@ -45,6 +47,18 @@ const hide = Decoration.replace({});
 const mark = (cls: string) => Decoration.mark({ class: cls });
 /** Takes Obsidian's strikethrough off text that is not being deleted. */
 const unstrike = mark("arv-unstrike");
+
+/** What Obsidian draws wrong around marks over several blocks, put right in live preview and source mode alike. */
+function correctionsIn(state: EditorState): Range<Decoration>[] {
+	const { noHighlight, highlight, noStrike } = marksOverBlocks(state.doc.toString(), state.field(annotationsField));
+	const draw = (spans: TextSpan[], deco: Decoration) => spans.map(s => deco.range(s.start, s.end));
+	return [...draw(noHighlight, mark("arv-unhl")), ...draw(highlight, mark("arv-hl")), ...draw(noStrike, unstrike)];
+}
+const correctionsField = StateField.define<Range<Decoration>[]>({
+	create: correctionsIn,
+	update: (value, tr) => (tr.docChanged ? correctionsIn(tr.state) : value)
+});
+
 const authorLine = (author: string, colors: AuthorColors) =>
 	Decoration.mark({
 		class: "arv-author",
@@ -94,7 +108,7 @@ class ChipWidget extends WidgetType {
 function buildDecorations(state: EditorState, settings: EditorRenderSettings): DecorationSet {
 	const annotations = state.field(annotationsField);
 	const selection = state.selection.main;
-	const ranges: Range<Decoration>[] = [];
+	const ranges: Range<Decoration>[] = [...state.field(correctionsField)];
 
 	for (const a of annotations) {
 		// A plain highlight or hidden note with nothing attached is drawn the
@@ -150,9 +164,6 @@ function buildDecorations(state: EditorState, settings: EditorRenderSettings): D
 		// top came out green, and percent marks are already drawn in
 		// Obsidian's faint grey. Only the comment itself goes blue.
 		if (a.originalSpan && a.type !== "comment") add(a.originalSpan, mark("arv-del" + faint));
-		// Across blocks Obsidian draws no yellow for {==span==}, so it is drawn here.
-		const span = a.originalSpan;
-		if (span && a.type === "comment" && a.wrapper === "brace" && crossesBlocks(a.fullMatch.slice(span.start, span.end))) add(span, mark("arv-hl"));
 		if (a.bodySpan) add(a.bodySpan, mark("arv-ins" + faint));
 		if (a.replacementSpan) add(a.replacementSpan, mark("arv-ins" + faint));
 		// A comment on a spot inside percent marks is toned down like the
@@ -192,17 +203,8 @@ function buildDecorations(state: EditorState, settings: EditorRenderSettings): D
 		}
 		// Obsidian strikes everything between the `~~` marks of a replacement,
 		// while only the old text goes. The author label, shown while the
-		// caret is inside, loses the line. Across a blank line or a new list
-		// item Obsidian's strikethrough stops at the break, so it reads the
-		// closing `~~` as an opening one and strikes the replies and the rest
-		// of that line. Those lose the line too.
-		if (a.type === "replace") {
-			if (a.authorSpan) add(a.authorSpan, unstrike);
-			if (a.replacementSpan && crossesBlocks(a.fullMatch.slice(0, a.wrapperLength))) {
-				const lineEnd = Math.max(state.doc.lineAt(a.matchEnd).to, a.matchEnd);
-				add({ start: a.replacementSpan.end, end: lineEnd - base }, unstrike);
-			}
-		}
+		// caret is inside, loses the line.
+		if (a.type === "replace" && a.authorSpan) add(a.authorSpan, unstrike);
 		// A footnote reply's line runs over its square brackets, not the ^, so
 		// an empty signed reply still shows who left it.
 		for (const r of a.replies) author(r, [r.channel === "footnote" ? { start: r.fullSpan.start + 1, end: r.fullSpan.end } : r.textSpan], settings.commentAuthorStyle, undefined, r.channel === "brace");
@@ -238,8 +240,10 @@ function buildDecorations(state: EditorState, settings: EditorRenderSettings): D
  * Recomputed when the document, the selection, or the editing mode changes.
  */
 function decorationsField(settings: EditorRenderSettings) {
-	const compute = (state: EditorState) =>
-		settings.renderInEditor && state.field(editorLivePreviewField, false) ? buildDecorations(state, settings) : Decoration.none;
+	const compute = (state: EditorState) => {
+		if (!settings.renderInEditor) return Decoration.none;
+		return state.field(editorLivePreviewField, false) ? buildDecorations(state, settings) : Decoration.set(state.field(correctionsField), true);
+	};
 	return StateField.define<DecorationSet>({
 		create: compute,
 		update: (value, tr) => {
@@ -395,7 +399,7 @@ const typeOverLines = Prec.highest(
 
 /** The editor extensions for the current settings. Rebuilt when they change. */
 export function editorExtensions(settings: EditorRenderSettings): Extension[] {
-	const extensions: Extension[] = [annotationsField, decorationsField(settings), typeOverLines];
+	const extensions: Extension[] = [annotationsField, correctionsField, decorationsField(settings), typeOverLines];
 	if (settings.showGutter) extensions.push(diffGutter(settings));
 	return extensions;
 }
