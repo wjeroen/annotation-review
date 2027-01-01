@@ -36,6 +36,7 @@ These protect the user's notes, settings and releases. Everything else is explai
 - Test what is cheap to check and expensive to notice by hand: parsing, the text each action produces, and the compose and detect round trip.
 - No harnesses for visual behavior. Note switching is the one exception.
 - A test for a bug must fail on the unfixed code first.
+- After a fix in how marks are drawn, check the same case for `==`, `~~` and `%%` in a running Obsidian: over several paragraphs and list items, with text right after the closing mark, in live preview and source mode.
 
 ## Keeping docs current
 
