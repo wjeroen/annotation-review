@@ -635,7 +635,7 @@ console.log("\n=== Marks over several blocks, which Obsidian misreads ===");
 const draw = (doc, kind = "highlight") => {
 	const m = marksOverBlocks(doc, all(doc));
 	const at = (spans, open, close) => spans.flatMap(s => [[s.start, open], [s.end, close]]);
-	const marks = kind === "strike" ? at(m.noStrike, "«", "»") : [...at(m.noHighlight, "«", "»"), ...at(m.highlight, "[", "]")];
+	const marks = kind === "strike" ? [...at(m.noStrike, "«", "»"), ...at(m.strike ?? [], "[", "]")] : [...at(m.noHighlight, "«", "»"), ...at(m.highlight, "[", "]")];
 	return marks.sort((a, b) => b[0] - a[0]).reduce((t, [i, c]) => t.slice(0, i) + c + t.slice(i), doc);
 };
 check("a comment over two paragraphs is yellow from mark to mark, and the rest of its paragraph is not",
@@ -647,6 +647,15 @@ check("a new list item ends the misread part", draw("- {==One\n- two==} tail\n- 
 check("a comment inside one paragraph is left to Obsidian", draw("{==One\ntwo==} tail ==real=="), "{==One\ntwo==} tail ==real==");
 check("a replacement over two paragraphs takes the strikethrough off the rest of its paragraph, not only its line",
 	draw("{~~One\n\ntwo~>three~~}^[x]\nFour.\n\nFive.", "strike"), "{~~One\n\ntwo~>three«~~}^[x]\nFour.»\n\nFive.");
+check("a highlight typed by hand over two list items is drawn the same way",
+	draw("- ==One\n- two==^[[J] r] tail ==real==\n- ==Next== one"), "- [«==One\n- two==]^[[J] r] tail [==real==]»\n- ==Next== one");
+check("a highlight of one letter keeps its yellow too", draw("{==One\n\ntwo==} and ==x==."), "«{[==One\n\ntwo==]} and [==x==].»");
+check("so is a deletion in one", draw("- ==--One\n- two--== tail"), "- [«==--One\n- two--==] tail»");
+check("two stray == in two list items are not", draw("- a == b\n- c == d ==real=="), "- a == b\n- c == d ==real==");
+check("nor is a stray == before a real highlight in the next item", draw("- use ==x\n- ==real== y"), "- use ==x\n- ==real== y");
+check("a real strikethrough after it keeps its line, one in backticks or in another replacement is none",
+	draw("{~~One\n\ntwo~>three~~} a ~~gone~~ `~~x~~` {~~b~>c~~} ~~also gone~~.\n\n~~Next~~.", "strike"),
+	"{~~One\n\ntwo~>three«~~} a [~~gone~~] `~~x~~` {~~b~>c~~} [~~also gone~~].»\n\n~~Next~~.");
 check("a replacement inside one paragraph takes off nothing", draw("{~~one~>two~~} tail", "strike"), "{~~one~>two~~} tail");
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -15,9 +15,10 @@ import { readLabel } from "./detect";
  *
  * A deletion, an insertion or a comment in braces whose text holds a link or
  * other formatting is split across elements, and is put back together when
- * its pieces sit side by side in one parent. A replacement or a highlight
- * split that way, or anything running over two paragraphs, is left as it is
- * rather than half styled. Code blocks and inline code are never touched.
+ * its pieces sit side by side in one parent. So is one that runs over several
+ * list items, and there a highlight is too. A replacement split that way, a
+ * highlight with formatting inside, or anything running over two paragraphs,
+ * is left as it is rather than half styled. Code is never touched.
  */
 
 export interface ReadingSettings {
@@ -178,8 +179,68 @@ const SPLIT: Record<string, { close: string; cls: string }> = {
 	"{==": { close: "==}", cls: "arv-hl" }
 };
 
+/** A `==` that opens a highlight, at the start of a text or after a space. */
+const LATE_OPENER = /(^|\s)==(?=[^\s=])/;
+
 /** The author style for an opener: comments and commented spans take the comment style. */
-const styleFor = (opener: string) => (opener === "{>>" || opener === "{==" ? commentStyle : changeStyle);
+const styleFor = (opener: string) => (opener === "{>>" || opener === "{==" || opener === "==" ? commentStyle : changeStyle);
+
+/**
+ * A highlight typed over several list items. Obsidian made a <mark> of every
+ * `==` pair inside one item, so a mark still in the text belongs to a pair
+ * that runs on, or to none. The marks count only against their text, as in
+ * `marksOverBlocks`, so `a == b` in two items is left alone. The HTML does not
+ * tell which items have a blank line between them, where the parser pairs no
+ * highlight, so one over such a line is drawn here too.
+ */
+const HIGHLIGHT_OPENER = /==(--|\+\+)?(?=[^\s>=}])/;
+const HIGHLIGHT_SPLIT: Record<string, { close: string; cls: string }> = {
+	"==": { close: "==", cls: "arv-hl" },
+	"==--": { close: "--==", cls: "arv-hl arv-del" },
+	"==++": { close: "++==", cls: "arv-hl arv-ins" }
+};
+
+/**
+ * Obsidian pairs the closing `==` of a span over several list items with the
+ * opening one of a real highlight later in that item, so its <mark> starts too
+ * early and still holds a `==`. When an earlier item left an opening mark in
+ * the text, the <mark> is cut back to the real highlight, and the closing
+ * marks are text again for the passes below.
+ */
+function cutBackHighlights(root: HTMLElement) {
+	for (const mark of Array.from(root.querySelectorAll("li mark"))) {
+		const inner = Array.from(mark.childNodes).find((n): n is Text => n instanceof Text && LATE_OPENER.test(n.data));
+		const late = inner && LATE_OPENER.exec(inner.data);
+		if (!late || insideCode(mark)) continue;
+		const item = mark.closest("li");
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		let opened = false;
+		for (let n = walker.nextNode(); n && !mark.contains(n); n = walker.nextNode()) {
+			if (n instanceof Text && !insideCode(n) && n.parentElement?.closest("li") !== item && /==(?=[^\s>=}])/.test(n.data)) opened = true;
+		}
+		if (!opened) continue;
+		const at = late.index + late[1].length;
+		const early = Array.from(mark.childNodes).slice(0, Array.from(mark.childNodes).indexOf(inner));
+		mark.before("==", ...early, inner.data.slice(0, at));
+		inner.data = inner.data.slice(at + 2);
+		mark.parentElement?.normalize();
+	}
+}
+
+function joinHighlight(start: Text, root: HTMLElement) {
+	const open = HIGHLIGHT_OPENER.exec(start.data);
+	const item = start.parentElement?.closest("li");
+	if (!open || !item || item.closest(".footnotes") || /[={]$/.test(start.data.slice(0, open.index))) return;
+	if (start.data.includes("==", open.index + 2)) return;
+	const split = HIGHLIGHT_SPLIT[open[0]];
+	colorAcross(start, open, root, split, n => {
+		const mark = n.data.indexOf("==");
+		if (mark === -1) return -1;
+		const at = mark + 2 - split.close.length;
+		const fits = n.data.startsWith(split.close, at) && /[^\s={]$/.test(n.data.slice(0, at)) && !/^[=}]/.test(n.data.slice(mark + 2));
+		return fits && n.parentElement?.closest("li") !== item ? at : null;
+	});
+}
 
 /**
  * One brace annotation that opens in `start` and closes in a later text node,
@@ -251,10 +312,11 @@ function joinSiblings(start: Text, open: RegExpExecArray): boolean {
  * the marks and the author go. The line breaks between blocks are left out,
  * and so is text an inner annotation already styled. Reading view hands over
  * one paragraph at a time, so this only reaches a list there, while an
- * admonition block arrives whole.
+ * admonition block arrives whole. `closeIn` gives the place of the closing
+ * marks in a piece of text, -1 for none, or null to leave everything raw.
  */
-function colorAcross(start: Text, open: RegExpExecArray, root: HTMLElement) {
-	const { close, cls } = SPLIT[open[0]];
+function colorAcross(start: Text, open: RegExpExecArray, root: HTMLElement, split = SPLIT[open[0]], closeIn: (n: Text) => number | null = n => n.data.indexOf(split.close)) {
+	const { close, cls } = split;
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	const between: Text[] = [];
 	let end: Text | null = null;
@@ -268,7 +330,8 @@ function colorAcross(start: Text, open: RegExpExecArray, root: HTMLElement) {
 			continue;
 		}
 		if (!(n instanceof Text) || insideCode(n)) continue;
-		const at = n.data.indexOf(close);
+		const at = closeIn(n);
+		if (at === null) return;
 		if (OPENER.test(at === -1 ? n.data : n.data.slice(0, at))) return;
 		if (at !== -1) {
 			end = n;
@@ -281,7 +344,7 @@ function colorAcross(start: Text, open: RegExpExecArray, root: HTMLElement) {
 
 	const isComment = open[0] === "{>>";
 	const style = styleFor(open[0]);
-	const { author, rest } = splitAuthor(start.data.slice(open.index + 3), isComment);
+	const { author, rest } = splitAuthor(start.data.slice(open.index + open[0].length), isComment);
 	const pieces: HTMLElement[] = [];
 	start.data = start.data.slice(0, open.index);
 	if (rest) {
@@ -297,7 +360,7 @@ function colorAcross(start: Text, open: RegExpExecArray, root: HTMLElement) {
 		pieces.push(span);
 	}
 	const tail = end.data.slice(0, endAt);
-	end.data = end.data.slice(endAt + 3);
+	end.data = end.data.slice(endAt + close.length);
 	if (tail) {
 		const last = piece(cls, tail, author, style);
 		end.before(last);
@@ -317,6 +380,8 @@ export function processReadingView(root: HTMLElement, settings: ReadingSettings)
 	colors = settings.authorColors;
 	changeStyle = settings.changeAuthorStyle;
 	commentStyle = settings.commentAuthorStyle;
+
+	cutBackHighlights(root);
 
 	// Highlights: the operator marks and author sit inside the <mark>.
 	for (const mark of Array.from(root.querySelectorAll("mark"))) {
@@ -402,10 +467,14 @@ export function processReadingView(root: HTMLElement, settings: ReadingSettings)
 	// text nodes the pass above made are among them.
 	const walkerSplit = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	const openers: Text[] = [];
+	const highlights: Text[] = [];
 	for (let node = walkerSplit.nextNode(); node; node = walkerSplit.nextNode()) {
-		if (node instanceof Text && !insideCode(node) && OPENER.test(node.data)) openers.push(node);
+		if (!(node instanceof Text) || insideCode(node)) continue;
+		if (OPENER.test(node.data)) openers.push(node);
+		else if (HIGHLIGHT_OPENER.test(node.data)) highlights.push(node);
 	}
 	for (const node of openers) joinSplit(node, root);
+	for (const node of highlights) joinHighlight(node, root);
 
 	// Footnote bodies at the bottom: the label at the start becomes the author.
 	// The underline runs over the whole body, links and formatting included,

@@ -327,18 +327,20 @@ export function crossesBlocks(text: string): boolean {
 /**
  * Where Obsidian draws its own highlight and strikethrough wrong, absolute in
  * the note. Both end at a blank line or a new list item, and nowhere else. So
- * for a `{==span==}` over several blocks Obsidian colors only the first block,
- * reads the closing `==` as an opening one, and runs on to the end of that
- * paragraph, where every real highlight comes out inverted. From the start of
- * the span to there its yellow comes off, `noHighlight`, and goes back on the
- * span and on the real highlights, `highlight`. The closing `~~` of a
- * replacement over several blocks strikes the rest of its paragraph the same
- * way, `noStrike`.
+ * for a `{==span==}` over several blocks, or a `==highlight==` over several
+ * list items, Obsidian colors only the first block, reads the closing `==` as
+ * an opening one, and runs on to the end of that paragraph, where every real
+ * highlight comes out inverted. From the start of the span to there its yellow
+ * comes off, `noHighlight`, and goes back on the span and on the real
+ * highlights, `highlight`. The closing `~~` of a replacement over several
+ * blocks strikes the rest of its paragraph the same way. That line comes off,
+ * `noStrike`, and goes back on every real `~~strikethrough~~` there, `strike`.
  */
-export function marksOverBlocks(text: string, annotations: Annotation[]): { noHighlight: TextSpan[]; highlight: TextSpan[]; noStrike: TextSpan[] } {
+export function marksOverBlocks(text: string, annotations: Annotation[]): { noHighlight: TextSpan[]; highlight: TextSpan[]; noStrike: TextSpan[]; strike: TextSpan[] } {
 	const noHighlight: TextSpan[] = [];
 	const highlight: TextSpan[] = [];
 	const noStrike: TextSpan[] = [];
+	const strike: TextSpan[] = [];
 	const paragraphEnd = (from: number) => {
 		const stop = /\n[ \t]*(?:\r?\n|(?:[-*+]|\d+[.)])[ \t])/g;
 		stop.lastIndex = from;
@@ -348,11 +350,23 @@ export function marksOverBlocks(text: string, annotations: Annotation[]): { noHi
 		const wrapperEnd = a.matchStart + a.wrapperLength;
 		const overBlocks = crossesBlocks(a.fullMatch.slice(0, a.wrapperLength));
 		if (a.type === "replace" && a.replacementSpan && overBlocks) {
-			noStrike.push({ start: a.matchStart + a.replacementSpan.end, end: paragraphEnd(wrapperEnd) });
+			const end = paragraphEnd(wrapperEnd);
+			noStrike.push({ start: a.matchStart + a.replacementSpan.end, end });
+			// Code is matched first, so a `~~` inside backticks is stepped over.
+			const real = /`[^`\n]+`|~~(?=[^\s~])(?:(?!~~)[\s\S])*?[^\s~]~~/g;
+			real.lastIndex = wrapperEnd;
+			for (let m = real.exec(text); m && m.index < end; m = real.exec(text)) {
+				const at = m.index;
+				const ours = annotations.some(r => r.type === "replace" && r.matchStart <= at && at < r.matchStart + r.wrapperLength);
+				if (m[0].startsWith("~~") && !ours) strike.push({ start: at, end: at + m[0].length });
+			}
 		}
 		const bracedSpan = a.wrapper === "brace" && a.type === "comment" && !a.isPoint;
-		if (bracedSpan && overBlocks) noHighlight.push({ start: a.matchStart, end: paragraphEnd(wrapperEnd) });
-		if (!bracedSpan && a.wrapper !== "highlight") continue;
+		// Two stray == in two list items pair up too. Only marks that sit
+		// against their text are a highlight, as Obsidian reads them.
+		const drawn = bracedSpan || (a.wrapper === "highlight" && /^==(?![\s>])[\s\S]*\S==$/.test(a.fullMatch.slice(0, a.wrapperLength)));
+		if (!drawn) continue;
+		if (overBlocks) noHighlight.push({ start: a.matchStart, end: paragraphEnd(wrapperEnd) });
 		// From `==` to `==`, as Obsidian draws it, so without the braces. Never
 		// inside another one, or the two yellows would stack.
 		const brace = bracedSpan ? 1 : 0;
@@ -360,7 +374,7 @@ export function marksOverBlocks(text: string, annotations: Annotation[]): { noHi
 		const inside = (outer: TextSpan) => outer.start <= span.start && span.end <= outer.end;
 		if (noHighlight.some(inside) && !highlight.some(inside)) highlight.push(span);
 	}
-	return { noHighlight, highlight, noStrike };
+	return { noHighlight, highlight, noStrike, strike };
 }
 
 /**

@@ -48,13 +48,20 @@ const mark = (cls: string) => Decoration.mark({ class: cls });
 /** Takes Obsidian's strikethrough off text that is not being deleted. */
 const unstrike = mark("arv-unstrike");
 
-/** What Obsidian draws wrong around marks over several blocks, put right in live preview and source mode alike. */
-function correctionsIn(state: EditorState): Range<Decoration>[] {
-	const { noHighlight, highlight, noStrike } = marksOverBlocks(state.doc.toString(), state.field(annotationsField));
-	const draw = (spans: TextSpan[], deco: Decoration) => spans.map(s => deco.range(s.start, s.end));
-	return [...draw(noHighlight, mark("arv-unhl")), ...draw(highlight, mark("arv-hl")), ...draw(noStrike, unstrike)];
+interface Corrections {
+	ranges: Range<Decoration>[];
+	/** Real strikethroughs drawn by us, so live preview hides their `~~` too. */
+	strike: TextSpan[];
 }
-const correctionsField = StateField.define<Range<Decoration>[]>({
+
+/** What Obsidian draws wrong around marks over several blocks, put right in live preview and source mode alike. */
+function correctionsIn(state: EditorState): Corrections {
+	const { noHighlight, highlight, noStrike, strike } = marksOverBlocks(state.doc.toString(), state.field(annotationsField));
+	const draw = (spans: TextSpan[], deco: Decoration) => spans.map(s => deco.range(s.start, s.end));
+	const ranges = [...draw(noHighlight, mark("arv-unhl")), ...draw(highlight, mark("arv-hl")), ...draw(noStrike, unstrike), ...draw(strike, mark("arv-strike"))];
+	return { ranges, strike };
+}
+const correctionsField = StateField.define<Corrections>({
 	create: correctionsIn,
 	update: (value, tr) => (tr.docChanged ? correctionsIn(tr.state) : value)
 });
@@ -108,7 +115,12 @@ class ChipWidget extends WidgetType {
 function buildDecorations(state: EditorState, settings: EditorRenderSettings): DecorationSet {
 	const annotations = state.field(annotationsField);
 	const selection = state.selection.main;
-	const ranges: Range<Decoration>[] = [...state.field(correctionsField)];
+	const corrections = state.field(correctionsField);
+	const ranges: Range<Decoration>[] = [...corrections.ranges];
+	for (const s of corrections.strike) {
+		if (selection.from <= s.end && selection.to >= s.start) continue;
+		ranges.push(hide.range(s.start, s.start + 2), hide.range(s.end - 2, s.end));
+	}
 
 	for (const a of annotations) {
 		// A plain highlight or hidden note with nothing attached is drawn the
@@ -242,7 +254,7 @@ function buildDecorations(state: EditorState, settings: EditorRenderSettings): D
 function decorationsField(settings: EditorRenderSettings) {
 	const compute = (state: EditorState) => {
 		if (!settings.renderInEditor) return Decoration.none;
-		return state.field(editorLivePreviewField, false) ? buildDecorations(state, settings) : Decoration.set(state.field(correctionsField), true);
+		return state.field(editorLivePreviewField, false) ? buildDecorations(state, settings) : Decoration.set(state.field(correctionsField).ranges, true);
 	};
 	return StateField.define<DecorationSet>({
 		create: compute,
